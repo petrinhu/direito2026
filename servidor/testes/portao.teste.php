@@ -127,9 +127,9 @@ teste('portão: app ausente ou manifesto ilegível responde 503 fechado, sem con
 teste('portão: manifesto com ../ é recusado (503) mesmo com o arquivo alvo existindo fora do app', function (): void {
     $a = Ambiente::novo();
     $c = portaoLogado($a);
-    file_put_contents($a->app . '/segredo.txt', 'SEGREDO-SINTETICO-FORA-DO-APP');
+    file_put_contents($a->app . '/segredo.js', 'SEGREDO-SINTETICO-FORA-DO-APP');
     $manifesto = json_decode((string) file_get_contents($a->app . '/atual/manifesto.json'), true, 16, JSON_THROW_ON_ERROR);
-    $manifesto['arquivos']['../segredo.txt'] = ['tipo' => 'text/plain; charset=utf-8'];
+    $manifesto['arquivos']['../segredo.js'] = ['tipo' => 'text/javascript; charset=utf-8'];
     file_put_contents($a->app . '/atual/manifesto.json', json_encode($manifesto, JSON_THROW_ON_ERROR));
     $r = $c->get('/', PORTAO_NAVEGACAO);
     igual(503, $r->status, 'manifesto com ../ recusado por inteiro');
@@ -165,12 +165,12 @@ teste('portão: symlink dentro do app que aponta para fora do diretório do app 
     $c = portaoLogado($a);
     // O alvo fica FORA de atual/ (a pasta do app), mas dentro de D26_APP: é o caso que o portão tem de recusar.
     file_put_contents($a->app . '/SEGREDO-FORA-DO-ATUAL.txt', 'SEGREDO-SINTETICO-LINK');
-    symlink($a->app . '/SEGREDO-FORA-DO-ATUAL.txt', $a->app . '/atual/linkfora.txt');
+    symlink($a->app . '/SEGREDO-FORA-DO-ATUAL.txt', $a->app . '/atual/linkfora.js');
     $manifesto = json_decode((string) file_get_contents($a->app . '/atual/manifesto.json'), true, 512, JSON_THROW_ON_ERROR);
-    $manifesto['arquivos']['linkfora.txt'] = ['tipo' => 'text/plain; charset=utf-8'];
+    $manifesto['arquivos']['linkfora.js'] = ['tipo' => 'text/javascript; charset=utf-8'];
     file_put_contents($a->app . '/atual/manifesto.json', json_encode($manifesto, JSON_THROW_ON_ERROR));
 
-    $r = $c->get('/linkfora.txt');
+    $r = $c->get('/linkfora.js');
     naoContem('SEGREDO-SINTETICO-LINK', $r->corpo, 'conteúdo fora do app não pode sair');
     igual(503, $r->status, 'symlink para fora do app: 503 fechado');
     igual('', $r->corpo, 'sem corpo');
@@ -187,13 +187,13 @@ teste('portão: irmão de prefixo (versoes/v1-evil) não sai por link de dentro 
     $a = Ambiente::novo();
     $c = portaoLogado($a);
     mkdir($a->app . '/versoes/v1-evil', 0700, true);
-    file_put_contents($a->app . '/versoes/v1-evil/segredo.txt', 'SEGREDO-SINTETICO-IRMAO');
-    symlink('../v1-evil/segredo.txt', $a->app . '/versoes/v1/irmao.txt');
+    file_put_contents($a->app . '/versoes/v1-evil/segredo.js', 'SEGREDO-SINTETICO-IRMAO');
+    symlink('../v1-evil/segredo.js', $a->app . '/versoes/v1/irmao.js');
     $manifesto = json_decode((string) file_get_contents($a->app . '/atual/manifesto.json'), true, 512, JSON_THROW_ON_ERROR);
-    $manifesto['arquivos']['irmao.txt'] = ['tipo' => 'text/plain; charset=utf-8'];
+    $manifesto['arquivos']['irmao.js'] = ['tipo' => 'text/javascript; charset=utf-8'];
     file_put_contents($a->app . '/atual/manifesto.json', json_encode($manifesto, JSON_THROW_ON_ERROR));
 
-    $r = $c->get('/irmao.txt');
+    $r = $c->get('/irmao.js');
     igual(503, $r->status, 'irmão de prefixo: 503 fechado');
     igual('', $r->corpo, 'sem corpo');
     naoContem('SEGREDO-SINTETICO-IRMAO', $r->corpo, 'conteúdo do irmão não pode sair');
@@ -229,12 +229,14 @@ teste('portão: resposta de arquivo do app traz Content-Length igual ao tamanho 
 teste('portão: M03, diretório legível listado no manifesto dá 503 sem corpo, igual ao arquivo ausente, nunca 200 (LU-F5.2)', function (): void {
     $a = Ambiente::novo();
     $c = portaoLogado($a);
-    // atual/assets é diretório legível da fixture. Sem o is_file, o portão serviria um diretório como arquivo.
-    $dir = $a->app . '/atual/assets';
-    verdadeiro(is_dir($dir) && is_readable($dir), 'precondição: atual/assets é diretório legível');
+    // atual/pasta.js é diretório legível com nome de extensão prevista (a tabela fechada recusaria antes).
+    // Sem o is_file, o portão serviria um diretório como arquivo.
+    $dir = $a->app . '/atual/pasta.js';
+    mkdir($dir, 0700);
+    verdadeiro(is_dir($dir) && is_readable($dir), 'precondição: atual/pasta.js é diretório legível');
     $manifesto = json_decode((string) file_get_contents($a->app . '/atual/manifesto.json'), true, 512, JSON_THROW_ON_ERROR);
-    $manifesto['arquivos']['assets'] = ['tipo' => 'text/plain; charset=utf-8'];
-    $manifesto['arquivos']['ausente.txt'] = ['tipo' => 'text/plain; charset=utf-8'];
+    $manifesto['arquivos']['pasta.js'] = ['tipo' => 'text/javascript; charset=utf-8'];
+    $manifesto['arquivos']['ausente.js'] = ['tipo' => 'text/javascript; charset=utf-8'];
     file_put_contents($a->app . '/atual/manifesto.json', json_encode($manifesto, JSON_THROW_ON_ERROR));
 
     // Sem a checagem de arquivo, o 503 sai por acidente de runtime (Notice de readfile() virado ErrorException
@@ -242,7 +244,7 @@ teste('portão: M03, diretório legível listado no manifesto dá 503 sem corpo,
     // Por isso a prova do motivo é o erros.log: a recusa deliberada (D26Indisponivel) tem de ser o registro.
     $log = $a->priv . '/erros.log';
     $antes = is_file($log) ? (string) file_get_contents($log) : '';
-    $r = $c->get('/assets');
+    $r = $c->get('/pasta.js');
     verdadeiro(is_file($log), 'erros.log registrou a recusa do diretório');
     $novo = substr((string) file_get_contents($log), strlen($antes));
     igual(503, $r->status, 'diretório listado no manifesto: 503, nunca 200');
@@ -250,7 +252,94 @@ teste('portão: M03, diretório legível listado no manifesto dá 503 sem corpo,
     contem('D26Indisponivel', $novo, 'recusa deliberada do portão, não erro de runtime');
     naoContem('ErrorException', $novo, 'não é Notice de readfile() virado exceção');
 
-    $ausente = $c->get('/ausente.txt');
+    $ausente = $c->get('/ausente.js');
     igual(503, $ausente->status, 'referência: arquivo ausente listado no manifesto dá 503');
     igual($ausente->corpo, $r->corpo, 'diretório responde o mesmo corpo que o arquivo ausente');
+});
+
+teste('portão: tipo trocado para text/html num .js recusa o manifesto (503, sem corpo, nunca text/html) (LU-F2.4-N2)', function (): void {
+    $casos = [
+        ['assets/app.js', 'text/html; charset=utf-8'],
+        ['assets/app.js', 'application/json'],
+        ['index.html', 'text/javascript; charset=utf-8'],
+        ['assets/app.js', 'text/plain; charset=utf-8'],
+    ];
+    foreach ($casos as [$chave, $tipo]) {
+        $a = Ambiente::novo();
+        $c = portaoLogado($a);
+        $manifesto = json_decode((string) file_get_contents($a->app . '/atual/manifesto.json'), true, 512, JSON_THROW_ON_ERROR);
+        $manifesto['arquivos'][$chave] = ['tipo' => $tipo];
+        file_put_contents($a->app . '/atual/manifesto.json', json_encode($manifesto, JSON_THROW_ON_ERROR));
+        $r = $c->get('/assets/app.js');
+        igual(503, $r->status, "$chave com $tipo: 503");
+        igual('', $r->corpo, "$chave com $tipo: sem corpo");
+        naoContem('text/html', (string) $r->cabecalho('content-type'), "$chave com $tipo: nunca sai como text/html");
+        naoContem('CONTEUDO-SINTETICO', $r->corpo, "$chave com $tipo: nenhum byte do app");
+    }
+});
+
+teste('portão: extensão fora da tabela fechada recusa o manifesto, mesmo com tipo declarado (LU-F2.4-N2)', function (): void {
+    $casos = ['nota.txt' => 'text/plain; charset=utf-8', 'LEIAME' => 'text/plain', 'arquivo.JS' => 'text/javascript', '.js' => 'text/javascript'];
+    foreach ($casos as $chave => $tipo) {
+        $a = Ambiente::novo();
+        $c = portaoLogado($a);
+        $manifesto = json_decode((string) file_get_contents($a->app . '/atual/manifesto.json'), true, 512, JSON_THROW_ON_ERROR);
+        $manifesto['arquivos'][$chave] = ['tipo' => $tipo];
+        file_put_contents($a->app . '/atual/manifesto.json', json_encode($manifesto, JSON_THROW_ON_ERROR));
+        $r = $c->get('/assets/app.js');
+        igual(503, $r->status, "$chave: 503");
+        igual('', $r->corpo, "$chave: sem corpo");
+    }
+});
+
+teste('portão: cada família prevista sai com o tipo do manifesto, que casa com a extensão (LU-F2.4-N2)', function (): void {
+    $a = Ambiente::novo();
+    $c = portaoLogado($a);
+    $familias = [
+        'assets/app.css' => ['text/css; charset=utf-8', 'body{}'],
+        'dados/versao.json' => ['application/json', '{}'],
+        'fontes/letra.woff2' => ['font/woff2', 'WOFF2-SINTETICO'],
+        'imagens/foto.png' => ['image/png', 'PNG-SINTETICO'],
+        'imagens/foto.jpg' => ['image/jpeg', 'JPG-SINTETICO'],
+        'imagens/foto.avif' => ['image/avif', 'AVIF-SINTETICO'],
+        'imagens/foto.webp' => ['image/webp', 'WEBP-SINTETICO'],
+        'casco.html' => ['text/html; charset=utf-8', '<p>CASCO-SINTETICO</p>'],
+    ];
+    $manifesto = json_decode((string) file_get_contents($a->app . '/atual/manifesto.json'), true, 512, JSON_THROW_ON_ERROR);
+    foreach ($familias as $caminho => [$tipo, $conteudo]) {
+        $pasta = dirname($a->app . '/atual/' . $caminho);
+        if (!is_dir($pasta)) {
+            mkdir($pasta, 0700, true);
+        }
+        file_put_contents($a->app . '/atual/' . $caminho, $conteudo);
+        $manifesto['arquivos'][$caminho] = ['tipo' => $tipo];
+    }
+    file_put_contents($a->app . '/atual/manifesto.json', json_encode($manifesto, JSON_THROW_ON_ERROR));
+    foreach ($familias as $caminho => [$tipo, $conteudo]) {
+        $r = $c->get('/' . $caminho);
+        igual(200, $r->status, "$caminho: status");
+        igual($tipo, $r->cabecalho('content-type'), "$caminho: tipo do manifesto");
+        igual($conteudo, $r->corpo, "$caminho: corpo");
+    }
+});
+
+teste('portão: a tabela tipo por extensão do portão é a mesma do gerador do pacote (scripts/apoio/pacotePublico.ts)', function (): void {
+    $php = (string) file_get_contents(RAIZ_REPO . '/public/api/nucleo/portao.php');
+    $ts = (string) file_get_contents(RAIZ_REPO . '/scripts/apoio/pacotePublico.ts');
+    verdadeiro(preg_match('/const D26_TIPO_POR_EXTENSAO = \[(.*?)\];/s', $php, $m1) === 1, 'precondição: tabela no portão');
+    verdadeiro(preg_match('/TIPO_POR_EXTENSAO: ReadonlyMap<string, string> = new Map\(\[(.*?)\]\);/s', $ts, $m2) === 1, 'precondição: tabela no gerador');
+    preg_match_all("/'(\w+)' => '([^']+)'/", $m1[1], $pa, PREG_SET_ORDER);
+    preg_match_all("/\['(\w+)',\s*'([^']+)'\]/", $m2[1], $pb, PREG_SET_ORDER);
+    $doPortao = [];
+    foreach ($pa as [, $k, $v]) {
+        $doPortao[$k] = $v;
+    }
+    $doGerador = [];
+    foreach ($pb as [, $k, $v]) {
+        $doGerador[$k] = $v;
+    }
+    verdadeiro(count($doGerador) > 0, 'piso: o gerador tem extensões (zero é varredura quebrada, L-36)');
+    ksort($doPortao);
+    ksort($doGerador);
+    igual($doGerador, $doPortao, 'mesmas extensões e mesmos tipos');
 });

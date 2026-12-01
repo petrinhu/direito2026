@@ -139,18 +139,36 @@ function publicarBordaVisivel(): void {
 }
 
 /**
- * Só o fim da transição do próprio cabeçalho conta: o transitionend de um descendente (a onda, o
- * progresso) chega com o cabeçalho ainda no meio do movimento e gravaria uma borda intermediária.
- * A publicação vai para o frame seguinte, depois de o layout assentar.
+ * Só a transição do próprio cabeçalho conta: a de um descendente (a onda, o progresso) não move a
+ * borda. Enquanto o cabeçalho se move (transform de recolher), a borda muda a cada frame e nenhum
+ * evento do raiz avisa, então a publicação acompanha frame a frame até o transitionend.
  */
-let quadroPendente: number | undefined;
-function aoTerminarTransicao(evento: Event): void {
-  if (evento.target !== raiz.value) return;
-  cancelAnimationFrame(quadroPendente ?? 0);
-  quadroPendente = requestAnimationFrame(() => {
-    quadroPendente = undefined;
+let quadroDaTransicao: number | undefined;
+function acompanharTransicao(): void {
+  cancelAnimationFrame(quadroDaTransicao ?? 0);
+  const quadro = (): void => {
     publicarBordaVisivel();
-  });
+    quadroDaTransicao = requestAnimationFrame(quadro);
+  };
+  quadroDaTransicao = requestAnimationFrame(quadro);
+}
+function pararAcompanhamento(): void {
+  cancelAnimationFrame(quadroDaTransicao ?? 0);
+  quadroDaTransicao = undefined;
+  publicarBordaVisivel();
+}
+/** O raiz também anima o fundo: só o transform move a borda, então só ele conta. */
+function ehTransicaoDeMovimento(evento: Event): boolean {
+  return (
+    evento.target === raiz.value &&
+    (evento as Event & { propertyName?: string }).propertyName === 'transform'
+  );
+}
+function aoIniciarTransicao(evento: Event): void {
+  if (ehTransicaoDeMovimento(evento)) acompanharTransicao();
+}
+function aoTerminarTransicao(evento: Event): void {
+  if (ehTransicaoDeMovimento(evento)) pararAcompanhamento();
 }
 
 watch(() => props.storeModoAdaptado.efetivo.value, publicarAlturaReservada, { flush: 'post' });
@@ -161,8 +179,10 @@ onMounted(() => {
   window.addEventListener('resize', publicarAlturaReservada);
   aoRolar();
   publicarAlturaReservada();
-  // Fim da transição de recolher: o último scroll pode ter sido antes de a animação terminar.
+  // Borda acompanha a transição do próprio cabeçalho (recolher e voltar), frame a frame.
+  raiz.value?.addEventListener('transitionrun', aoIniciarTransicao);
   raiz.value?.addEventListener('transitionend', aoTerminarTransicao);
+  raiz.value?.addEventListener('transitioncancel', aoTerminarTransicao);
   if (typeof window.ResizeObserver === 'function' && raiz.value) {
     const observador = new window.ResizeObserver(publicarAlturaReservada);
     observador.observe(raiz.value);
@@ -175,8 +195,10 @@ onBeforeUnmount(() => {
   window.removeEventListener('scroll', aoRolar);
   window.removeEventListener('resize', publicarAlturaReservada);
   observadorDeTamanho?.disconnect();
+  raiz.value?.removeEventListener('transitionrun', aoIniciarTransicao);
   raiz.value?.removeEventListener('transitionend', aoTerminarTransicao);
-  cancelAnimationFrame(quadroPendente ?? 0);
+  raiz.value?.removeEventListener('transitioncancel', aoTerminarTransicao);
+  cancelAnimationFrame(quadroDaTransicao ?? 0);
   document.documentElement.style.removeProperty('--altura-cabecalho');
   document.documentElement.style.removeProperty('--base-visivel-cabecalho');
 });

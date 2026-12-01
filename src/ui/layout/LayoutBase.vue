@@ -171,6 +171,9 @@ function aoTeclaNaGaveta(evento: KeyboardEvent): void {
     return;
   }
   if (evento.key !== 'Tab') return;
+  // Com a gaveta fechada (desktop: barra lateral fixa) o Tab segue a ordem natural da página.
+  // Prender o foco aqui deixa quem navega pelo teclado sem chegar ao conteúdo (WCAG 2.1.2).
+  if (!gavetaAberta.value) return;
 
   const focaveis = elementosFocaveis();
   if (focaveis.length === 0) {

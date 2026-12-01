@@ -532,7 +532,129 @@ test.describe('a 1280 px, com WebGL: a figura entra em 3D', () => {
     await expect(tela).not.toHaveClass(/pir-tela--voo/);
     expect(escuta.errosDePagina, 'erros de página na rolagem por teclado').toEqual([]);
   });
+
+  test('hover no intervalo da rolagem programática não fecha a fatia (PIR-H7-SCROLL)', async ({
+    page
+  }) => {
+    const escuta = escutar(page);
+    await abrirUnidade(page, 'bloco-13');
+    await expect(page.locator('#figura-piramide-kelsen')).toHaveAttribute('data-3d', 'on');
+    await instalarPosicaoReportada(page);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await esperarRolagemEntregue(page);
+    // Num único evaluate: a rolagem começa, o hover cai no intervalo antes do evento scroll.
+    const montagem = await page.evaluate(() => {
+      const w = window as unknown as { posicaoReportada?: number };
+      const figura = document.querySelector<HTMLElement>('#figura-piramide-kelsen') as HTMLElement;
+      figura.scrollIntoView({ block: 'center' });
+      const botao = [...figura.querySelectorAll<HTMLElement>('button.pir-rotulo')].find((b) =>
+        b.textContent?.includes('Regulamentos')
+      ) as HTMLElement;
+      const r = botao.getBoundingClientRect();
+      document.dispatchEvent(
+        new PointerEvent('pointermove', {
+          pointerType: 'mouse',
+          clientX: r.left + r.width / 2,
+          clientY: r.top + r.height / 2
+        })
+      );
+      return {
+        scrollY: window.scrollY,
+        reportada: w.posicaoReportada,
+        zoom: figura.querySelector<HTMLElement>('.pir-cena')?.dataset.zoom
+      };
+    });
+    // Montagem inválida, nunca verde: a rolagem ainda não foi entregue e a fatia já abriu.
+    expect(montagem.scrollY, 'a rolagem ainda não foi entregue').not.toBe(montagem.reportada);
+    expect(montagem.zoom, 'a fatia abriu com o hover').toBe('sim');
+    await esperarRolagemEntregue(page);
+    await page.waitForTimeout(1000);
+    await expect(page.locator('#figura-piramide-kelsen canvas.pir-tela')).toHaveClass(
+      /pir-tela--voo/
+    );
+    await expect(page.locator('#figura-piramide-kelsen .pir-leitor')).toContainText('Regulamentos');
+    expect(escuta.errosDePagina, 'erros de página no hover da rolagem').toEqual([]);
+  });
+
+  test('com a fatia aberta, rolar 80 px que mantém a figura na janela fecha a fatia (PIR-H7-SCROLL)', async ({
+    page
+  }) => {
+    await abrirUnidade(page, 'bloco-13');
+    await expect(page.locator('#figura-piramide-kelsen')).toHaveAttribute('data-3d', 'on');
+    await centralizar(page, '#figura-piramide-kelsen .figura-piramide3d');
+    const botao = page.locator('#figura-piramide-kelsen button.pir-rotulo', {
+      hasText: 'Regulamentos'
+    });
+    await expect(botao).toBeVisible();
+    const caixa = await botao.boundingBox();
+    expect(caixa).not.toBeNull();
+    await page.mouse.move(caixa!.x + caixa!.width / 2, caixa!.y + caixa!.height / 2);
+    const tela = page.locator('#figura-piramide-kelsen canvas.pir-tela');
+    await expect(tela).toHaveClass(/pir-tela--voo/);
+    await page.evaluate(() => window.scrollBy(0, 80));
+    const figura = await page.locator('#figura-piramide-kelsen').boundingBox();
+    const vp = page.viewportSize()!;
+    expect(
+      figura!.y < vp.height && figura!.y + figura!.height > 0,
+      'a figura segue visível (senão a montagem é inválida)'
+    ).toBe(true);
+    await expect(tela).not.toHaveClass(/pir-tela--voo/, { timeout: 2000 });
+  });
+
+  test('o foco por teclado que rola a página não fecha a fatia que ele abriu (PIR-H7-SCROLL)', async ({
+    page
+  }) => {
+    const escuta = escutar(page);
+    await abrirUnidade(page, 'bloco-13');
+    await expect(page.locator('#figura-piramide-kelsen')).toHaveAttribute('data-3d', 'on');
+    await instalarPosicaoReportada(page);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await esperarRolagemEntregue(page);
+    const botao = page.locator('#figura-piramide-kelsen button.pir-rotulo', {
+      hasText: 'Regulamentos'
+    });
+    const antes = await page.evaluate(() => window.scrollY);
+    await botao.focus();
+    const depois = await page.evaluate(() => window.scrollY);
+    expect(depois, 'o foco rolou a página (senão a montagem é inválida)').not.toBe(antes);
+    await esperarRolagemEntregue(page);
+    await page.waitForTimeout(1000);
+    await expect(page.locator('#figura-piramide-kelsen canvas.pir-tela')).toHaveClass(
+      /pir-tela--voo/
+    );
+    await expect(page.locator('#figura-piramide-kelsen .pir-leitor')).toContainText('Regulamentos');
+    expect(escuta.errosDePagina, 'erros de página no foco que rola').toEqual([]);
+  });
 });
+
+/** Guarda em window.posicaoReportada a última posição que a página entregou no evento scroll. */
+async function instalarPosicaoReportada(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { posicaoReportada?: number };
+    if (w.posicaoReportada === undefined) {
+      w.posicaoReportada = window.scrollY;
+      window.addEventListener(
+        'scroll',
+        () => {
+          w.posicaoReportada = window.scrollY;
+        },
+        { passive: true }
+      );
+    }
+  });
+}
+
+/** Espera por estado: a última posição entregue no evento scroll é a posição atual. */
+async function esperarRolagemEntregue(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const w = window as unknown as { posicaoReportada?: number };
+        return window.scrollY === w.posicaoReportada;
+      })
+    )
+    .toBe(true);
+}
 
 test.describe('a versão plana é o que aparece nos demais casos', () => {
   for (const largura of [1280, 360]) {

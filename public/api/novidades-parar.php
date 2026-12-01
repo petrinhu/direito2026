@@ -33,14 +33,13 @@ function d26_descadastro_login(string $priv, string $uid): ?string
     return null;
 }
 
-/** Desliga a preferência da conta dona do token. True só se o token confere e a conta existe. */
-function d26_descadastro_desligar(string $priv, string $uid, mixed $token): bool
+/** Login da conta dona do token, ou null se o token não confere ou a conta não existe. Só lê. */
+function d26_descadastro_login_do_token(string $priv, string $uid, mixed $token): ?string
 {
     if (!d26_novidades_token_confere($priv, $uid, $token)) {
-        return false;
+        return null;
     }
-    $login = d26_descadastro_login($priv, $uid);
-    return $login !== null && d26_novidades_preferencia($priv, $login, false) === 'ok';
+    return d26_descadastro_login($priv, $uid);
 }
 
 d26_metodo(['GET', 'POST']);
@@ -54,6 +53,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
     d26_portao_tela(200, d26_tela_novidades_parar('/api/' . $acao), PORTAO_CSP_TELA, D26_REFERRER_API);
 }
 
+// Descadastro válido: desliga e responde 200, sem tocar o limite (LGPD art. 18, § 2º: oposição imediata e gratuita).
+$login = d26_descadastro_login_do_token($priv, $uid, $token);
+if ($login !== null && d26_novidades_preferencia($priv, $login, false) === 'ok') {
+    d26_portao_tela(200, d26_tela_novidades_mensagem(D26_NOVIDADES_FEITO), PORTAO_CSP_TELA, D26_REFERRER_API);
+}
+
+// Só a tentativa inválida consome a reserva por IP: contra força bruta. Estourou, 429; senão, 400 (mesma resposta
+// para token errado, uid inexistente e token de outra conta).
 $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
 $agora = time();
 $coube = d26_limite_envio_reservar(
@@ -65,8 +72,4 @@ $coube = d26_limite_envio_reservar(
 if (!$coube) {
     d26_portao_tela(429, d26_tela_novidades_mensagem(d26_frase_espera(D26_DESCADASTRO_JANELA)), PORTAO_CSP_TELA, D26_REFERRER_API);
 }
-
-if (!d26_descadastro_desligar($priv, $uid, $token)) {
-    d26_portao_tela(400, d26_tela_novidades_mensagem(D26_NOVIDADES_INVALIDO), PORTAO_CSP_TELA, D26_REFERRER_API);
-}
-d26_portao_tela(200, d26_tela_novidades_mensagem(D26_NOVIDADES_FEITO), PORTAO_CSP_TELA, D26_REFERRER_API);
+d26_portao_tela(400, d26_tela_novidades_mensagem(D26_NOVIDADES_INVALIDO), PORTAO_CSP_TELA, D26_REFERRER_API);

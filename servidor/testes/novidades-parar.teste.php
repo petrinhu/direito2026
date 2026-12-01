@@ -182,3 +182,15 @@ teste('novidades-parar: F2.9 GET não grava nada e nenhuma resposta cria sessão
     }
     $a->parar();
 }, false);
+
+teste('novidades-parar: F2.10 descadastro válido nunca leva 429: 31 POST válidos do mesmo IP dão todos 200', function (): void {
+    [$a, $ana] = npDuasContas();
+    $token = (string) d26_novidades_token($a->priv, $ana);
+    $c = $a->cliente();
+    for ($i = 1; $i <= 31; $i++) {
+        $r = $c->post(npLink($ana['uid'], $token), '', NP_NAVEGACAO);
+        igual(200, $r->status, "POST válido $i do mesmo IP");
+    }
+    verdadeiro(!npLigado($a, 'ana'), 'continua desligado');
+    $a->parar();
+}, false);

@@ -57,7 +57,12 @@ function fontesDe(id: string): readonly string[] {
     >
       <h2 id="juri-imagens-titulo">Imagens do caso</h2>
       <div v-for="imagem in conteudo.imagens" :key="imagem.id" class="juri-imagens__item">
-        <ImagemJuri :id="imagem.id" :legenda="imagem.legenda" />
+        <ImagemJuri
+          :id="imagem.id"
+          :legenda="imagem.legenda"
+          :largura="imagem.largura"
+          :altura="imagem.altura"
+        />
         <FontesJuri :fontes="imagem.fontes" />
       </div>
     </section>

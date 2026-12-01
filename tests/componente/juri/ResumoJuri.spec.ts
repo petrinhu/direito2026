@@ -17,12 +17,15 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-function montar(): VueWrapper {
-  w = mount(ResumoJuri, {
-    props: { conteudo: conteudoJuriValidadoFalso() },
-    attachTo: document.body
-  });
+type ConteudoValidado = ReturnType<typeof conteudoJuriValidadoFalso>;
+
+function montarCom(conteudo: ConteudoValidado): VueWrapper {
+  w = mount(ResumoJuri, { props: { conteudo }, attachTo: document.body });
   return w;
+}
+
+function montar(): VueWrapper {
+  return montarCom(conteudoJuriValidadoFalso());
 }
 
 describe('ResumoJuri', () => {
@@ -91,6 +94,19 @@ describe('ResumoJuri', () => {
     const srcs = quadro.findAll('img').map((img) => img.attributes('src'));
     expect(srcs[0]).toBe(`/api/juri/imagem.php?id=${'0'.repeat(32)}`);
     expect(srcs.every((src) => src?.startsWith('/api/juri/imagem.php?id='))).toBe(true);
+  });
+
+  it('repassa largura e altura da imagem ao img, para reservar o espaço', () => {
+    const bruto = conteudoJuriFalso() as unknown as { imagens: Array<Record<string, unknown>> };
+    const [primeira] = bruto.imagens;
+    if (!primeira) throw new Error('fixture sem imagens');
+    primeira.largura = 1754;
+    primeira.altura = 1241;
+    const r = validarConteudoJuri(bruto, idsFalsos());
+    if (!r.ok) throw new Error('fixture com dimensões deveria ser válida');
+    const img = montarCom(r.conteudo).get('img');
+    expect(img.attributes('width')).toBe('1754');
+    expect(img.attributes('height')).toBe('1241');
   });
 });
 

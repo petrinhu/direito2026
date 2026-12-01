@@ -353,14 +353,18 @@ describe('imagens: largura e altura opcionais, inteiras, positivas e sempre junt
     const r = validarConteudoJuri(c, idsFalsos());
     expect(r.ok).toBe(true);
     if (r.ok) {
-      expect(r.conteudo.imagens[0].largura).toBe(1754);
-      expect(r.conteudo.imagens[0].altura).toBe(1241);
+      expect(r.conteudo.imagens[0]?.largura).toBe(1754);
+      expect(r.conteudo.imagens[0]?.altura).toBe(1241);
     }
   });
 
   it('reprova largura sem altura, e altura sem largura', () => {
-    expect(codigos(com((x) => (x.imagens[0].largura = 1754)))).toContain('imagem-dimensao-incompleta');
-    expect(codigos(com((x) => (x.imagens[0].altura = 1241)))).toContain('imagem-dimensao-incompleta');
+    expect(codigos(com((x) => (x.imagens[0].largura = 1754)))).toContain(
+      'imagem-dimensao-incompleta'
+    );
+    expect(codigos(com((x) => (x.imagens[0].altura = 1241)))).toContain(
+      'imagem-dimensao-incompleta'
+    );
   });
 
   it.each([
@@ -370,9 +374,21 @@ describe('imagens: largura e altura opcionais, inteiras, positivas e sempre junt
     ['texto', '1754'],
     ['não finita', Number.POSITIVE_INFINITY]
   ])('reprova dimensão %s', (_nome, valor) => {
-    expect(codigos(com((x) => { x.imagens[0].largura = valor; x.imagens[0].altura = 1241; })))
-      .toContain('imagem-dimensao-invalida');
-    expect(codigos(com((x) => { x.imagens[0].largura = 1754; x.imagens[0].altura = valor; })))
-      .toContain('imagem-dimensao-invalida');
+    expect(
+      codigos(
+        com((x) => {
+          x.imagens[0].largura = valor;
+          x.imagens[0].altura = 1241;
+        })
+      )
+    ).toContain('imagem-dimensao-invalida');
+    expect(
+      codigos(
+        com((x) => {
+          x.imagens[0].largura = 1754;
+          x.imagens[0].altura = valor;
+        })
+      )
+    ).toContain('imagem-dimensao-invalida');
   });
 });

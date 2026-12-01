@@ -15,11 +15,20 @@ import { ehIdImagem } from '@/app/juri';
 const props = defineProps<{
   id: string;
   legenda: string;
+  largura?: number;
+  altura?: number;
 }>();
 
 const sessao = inject(CHAVE_SESSAO, undefined);
 const carregando = ref(true);
 const falhou = ref(false);
+
+/** Com as duas dimensões, o navegador reserva a proporção antes da carga (sem CLS). */
+const dimensoes = computed(() =>
+  props.largura !== undefined && props.altura !== undefined
+    ? { width: props.largura, height: props.altura }
+    : {}
+);
 
 /** Só o formato exato do id chega ao `src`: nada que não seja o hex vira caminho ou query. */
 const src = computed(() =>
@@ -57,6 +66,7 @@ watch(
         :alt="legenda"
         loading="lazy"
         class="juri-imagem__foto"
+        v-bind="dimensoes"
         @load="aoCarregar"
         @error="aoFalhar"
       />

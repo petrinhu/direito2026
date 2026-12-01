@@ -9,7 +9,9 @@ export type CodigoErroJuri =
   | 'citacao-de-alternativa'
   | 'alternativas-homogeneas'
   | 'imagem-id-invalido'
-  | 'imagem-fora-do-indice';
+  | 'imagem-fora-do-indice'
+  | 'imagem-dimensao-incompleta'
+  | 'imagem-dimensao-invalida';
 
 /** Erro de validação: nunca carrega o valor, só código e caminho. */
 export interface ErroValidacaoJuri {
@@ -68,6 +70,9 @@ export interface ImagemJuri {
   readonly id: string;
   readonly legenda: string;
   readonly fontes: readonly string[];
+  /** Dimensões em pixels, para reservar o espaço antes da carga. Vêm juntas ou não vêm. */
+  readonly largura?: number;
+  readonly altura?: number;
 }
 
 /**

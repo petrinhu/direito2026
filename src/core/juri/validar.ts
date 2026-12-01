@@ -234,8 +234,31 @@ function lerImagem(
   return {
     id: typeof id === 'string' ? id : '',
     legenda: lerTexto(c, obj, 'legenda', caminho, 'puro'),
-    fontes: lerFontes(c, obj, caminho)
+    fontes: lerFontes(c, obj, caminho),
+    ...lerDimensoes(c, obj, caminho)
   };
+}
+
+/** Largura e altura são opcionais, mas vêm juntas, e cada uma é inteira e maior que zero. */
+function lerDimensoes(
+  c: Coletor,
+  obj: Objeto,
+  caminho: string
+): { largura?: number; altura?: number } {
+  const temLargura = obj.largura !== undefined;
+  const temAltura = obj.altura !== undefined;
+  if (!temLargura && !temAltura) return {};
+  if (temLargura !== temAltura) {
+    c.erro('imagem-dimensao-incompleta', caminho);
+    return {};
+  }
+  const largura = obj.largura;
+  const altura = obj.altura;
+  const ehDimensao = (v: unknown): v is number =>
+    typeof v === 'number' && Number.isInteger(v) && v > 0;
+  if (!ehDimensao(largura)) c.erro('imagem-dimensao-invalida', `${caminho}.largura`);
+  if (!ehDimensao(altura)) c.erro('imagem-dimensao-invalida', `${caminho}.altura`);
+  return ehDimensao(largura) && ehDimensao(altura) ? { largura, altura } : {};
 }
 
 /** Constrói a tupla de 4 ou 5 alternativas; o tamanho já foi conferido pelo chamador. */

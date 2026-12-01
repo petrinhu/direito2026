@@ -68,7 +68,11 @@ describe('ImagemJuri: espaço reservado pela proporção quando a dimensão exis
     return mount(ImagemJuri, {
       props: { id: ID, legenda: 'Legenda fictícia da imagem', ...extras },
       global: {
-        provide: { [CHAVE_SESSAO as unknown as symbol]: { conferirAoVoltar: vi.fn(async () => undefined) } as never }
+        provide: {
+          [CHAVE_SESSAO as unknown as symbol]: {
+            conferirAoVoltar: vi.fn(async () => undefined)
+          } as never
+        }
       }
     });
   }

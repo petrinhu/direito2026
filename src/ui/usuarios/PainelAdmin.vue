@@ -86,6 +86,8 @@ const fraseDoEnvio = computed(() => {
   if (atual?.envio === 'falhou') return 'O e-mail não saiu. Copie o link e envie por outro canal.';
   if (atual?.envio === 'teto')
     return 'O limite diário de e-mails do site foi atingido, e o e-mail não saiu. Copie o link e envie por outro canal.';
+  if (atual?.envio === 'reservado')
+    return 'Endereço de teste (domínio reservado): o e-mail não sai. Copie o link.';
   return '';
 });
 

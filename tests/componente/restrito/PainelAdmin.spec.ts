@@ -691,6 +691,19 @@ describe('PainelAdmin, e-mail da conta (EM-F1)', () => {
       expect(bloco.get('.ar-admin__link').text()).toBe(`${ORIGEM_DE_TESTE}${CAMINHO_CONVITE}`);
     });
 
+    it('criar com domínio reservado: a frase de endereço de teste no bloco do link, com o link na tela', async () => {
+      const { w } = montarComResposta({ convite: CAMINHO_CONVITE, email: 'reservado' });
+      await flushPromises();
+      await criar(w);
+      const bloco = w.get('.ar-admin__convite');
+      expect(bloco.attributes('role')).toBe('status');
+      const frase = 'Endereço de teste (domínio reservado): o e-mail não sai. Copie o link.';
+      const paragrafo = bloco.findAll('p').find((p) => p.text() === frase);
+      expect(paragrafo).toBeDefined();
+      expect(bloco.text()).not.toContain('O link também foi para');
+      expect(bloco.get('.ar-admin__link').text()).toBe(`${ORIGEM_DE_TESTE}${CAMINHO_CONVITE}`);
+    });
+
     it('redefinir uma conta sem e-mail: só o link, nenhuma das duas frases', async () => {
       const { w } = montarComResposta({ convite: CAMINHO_CONVITE, email: 'sem-email' });
       await flushPromises();

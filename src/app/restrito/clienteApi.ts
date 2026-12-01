@@ -37,16 +37,18 @@ export interface UsuarioAdmin {
 
 /**
  * O que o servidor fez com o e-mail do convite: `enviado`, `falhou` (a conta e o link existem mesmo assim) ou
- * `sem-email` (conta sem endereço: só o link vai para copiar) ou `teto` (limite diário de envios do site atingido: o
- * link vai para copiar, e o e-mail não saiu).
+ * `sem-email` (conta sem endereço: só o link vai para copiar), `teto` (limite diário de envios do site atingido: o
+ * link vai para copiar, e o e-mail não saiu) ou `reservado` (destino de teste, como example.com: o servidor não envia
+ * nem reserva o teto, e o link vai para copiar).
  */
-export type EnvioDoEmail = 'enviado' | 'falhou' | 'sem-email' | 'teto';
+export type EnvioDoEmail = 'enviado' | 'falhou' | 'sem-email' | 'teto' | 'reservado';
 
 const ENVIOS_DO_EMAIL: ReadonlySet<string> = new Set<EnvioDoEmail>([
   'enviado',
   'falhou',
   'sem-email',
-  'teto'
+  'teto',
+  'reservado'
 ]);
 
 export type AcaoUsuario =

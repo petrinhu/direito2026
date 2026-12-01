@@ -27,6 +27,12 @@ function montar(): VueWrapper {
   });
 }
 
+function evento(tipo: 'transitionrun' | 'transitionend', propriedade: string): Event {
+  const e = new Event(tipo, { bubbles: true });
+  Object.defineProperty(e, 'propertyName', { value: propriedade });
+  return e;
+}
+
 function bordaDeBaixo(wrapper: VueWrapper, bottom: number): void {
   (wrapper.find('header').element as HTMLElement).getBoundingClientRect = () =>
     ({
@@ -80,7 +86,7 @@ describe('BarraTopo publica a borda de baixo visível', () => {
     bordaDeBaixo(wrapper, 71);
     window.dispatchEvent(new Event('scroll'));
     bordaDeBaixo(wrapper, 40);
-    wrapper.find('header').element.dispatchEvent(new Event('transitionend'));
+    wrapper.find('header').element.dispatchEvent(evento('transitionend', 'transform'));
     await new Promise<void>((resolver) => requestAnimationFrame(() => resolver()));
     expect(document.documentElement.style.getPropertyValue(VARIAVEL)).toBe('40px');
   });
@@ -92,5 +98,43 @@ describe('BarraTopo publica a borda de baixo visível', () => {
     wrapper.unmount();
     wrapper = undefined;
     expect(document.documentElement.style.getPropertyValue(VARIAVEL)).toBe('');
+  });
+
+  describe('acompanha a transição do próprio cabeçalho frame a frame', () => {
+    const esperarQuadro = (): Promise<void> =>
+      new Promise<void>((resolver) => requestAnimationFrame(() => resolver()));
+
+    it('com a transição de transform em curso, a borda segue o cabeçalho a cada frame', async () => {
+      wrapper = montar();
+      bordaDeBaixo(wrapper, 71);
+      wrapper.find('header').element.dispatchEvent(evento('transitionrun', 'transform'));
+      await esperarQuadro();
+      expect(document.documentElement.style.getPropertyValue(VARIAVEL)).toBe('71px');
+      bordaDeBaixo(wrapper, 40);
+      await esperarQuadro();
+      expect(document.documentElement.style.getPropertyValue(VARIAVEL)).toBe('40px');
+    });
+
+    it('o fim da transição de background-color não para o acompanhamento do transform', async () => {
+      wrapper = montar();
+      bordaDeBaixo(wrapper, 71);
+      wrapper.find('header').element.dispatchEvent(evento('transitionrun', 'transform'));
+      wrapper.find('header').element.dispatchEvent(evento('transitionend', 'background-color'));
+      bordaDeBaixo(wrapper, 40);
+      await esperarQuadro();
+      expect(document.documentElement.style.getPropertyValue(VARIAVEL)).toBe('40px');
+    });
+
+    it('o fim da transição de transform para o acompanhamento e fixa a borda assentada', async () => {
+      wrapper = montar();
+      bordaDeBaixo(wrapper, 71);
+      wrapper.find('header').element.dispatchEvent(evento('transitionrun', 'transform'));
+      bordaDeBaixo(wrapper, 0);
+      wrapper.find('header').element.dispatchEvent(evento('transitionend', 'transform'));
+      bordaDeBaixo(wrapper, 30);
+      await esperarQuadro();
+      await esperarQuadro();
+      expect(document.documentElement.style.getPropertyValue(VARIAVEL)).toBe('0px');
+    });
   });
 });

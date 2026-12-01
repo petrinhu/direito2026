@@ -15,6 +15,7 @@ import { caminhoSuspendeModoAdaptado } from '@/app/curriculo/areaRestrita';
 import LayoutBase from '@/ui/layout/LayoutBase.vue';
 import AvisoVersaoPosicao from '@/ui/layout/AvisoVersaoPosicao.vue';
 import AvisoVersaoNova from '@/ui/componentes/AvisoVersaoNova.vue';
+import PerguntaAvisoNovidades from '@/ui/componentes/PerguntaAvisoNovidades.vue';
 
 const curriculo = inject(CHAVE_CURRICULO)!;
 const repositorio = inject(CHAVE_REPOSITORIO)!;
@@ -69,6 +70,8 @@ function aoBuscar(termo: string): void {
     <router-view />
   </LayoutBase>
   <audio ref="audioRadio" preload="none" hidden />
+  <!-- Pergunta única de novidades por e-mail (EMN-F4): só depois do login e só uma vez por conta. -->
+  <PerguntaAvisoNovidades v-if="usuario !== ''" />
   <!-- Faixa fixa logo abaixo do cabeçalho (ratificado pelo líder, 46g). Só aparece algo depois do login:
        o controlador só consulta com usuário, e sem versão nova ou variante de sessão a faixa fica vazia. -->
   <!-- Sem usuário a faixa segue montada: a variante "Sua sessão terminou" (D-F12-2) depende dela. -->

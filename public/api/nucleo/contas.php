@@ -783,6 +783,34 @@ function d26_contas_contar_uso(string $priv, array $lida, int $atividade, int $c
 }
 
 /**
+ * Há um admin ativo na lista (parte da regra do último admin, LU-F2.7-N2).
+ *
+ * @param list<array<string, mixed>> $us
+ */
+function d26_admin_ativo_existe(array $us): bool
+{
+    foreach ($us as $c) {
+        if ($c['admin'] === true && $c['ativo'] === true) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Regra ÚNICA do último admin (LU-F2.7-N2): a ação deixaria o sistema sem admin ativo quando havia um
+ * antes e não há depois. Quem decide são d26_admin_agir (API) e os CLIs (servidor/cli/apoio/admin.php).
+ * Base que já não tinha admin ativo não é recusada por esta regra: não há o que proteger.
+ *
+ * @param list<array<string, mixed>> $antes contas validadas antes da ação
+ * @param list<array<string, mixed>> $depois contas validadas depois da ação
+ */
+function d26_deixaria_sem_admin(array $antes, array $depois): bool
+{
+    return d26_admin_ativo_existe($antes) && !d26_admin_ativo_existe($depois);
+}
+
+/**
  * Ações do admin sobre contas, TODAS sob um único lock e com o ATOR revalidado
  * dentro dele (admin, ativo, mesmo uid, versaoSessao e marcador sessaoVigente da sessão): um admin
  * desativado entre a leitura da sessão e a ação não age mais, e dois admins que
@@ -810,6 +838,7 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
         static function (array &$d) use ($ator, $acao, $alvo, $hash, $convite, $email, &$emailLido): string {
             $original = $d;
             $us = array_values(array_map('d26_conta_validar', $d['usuarios'] ?? []));
+            $antesUs = $us;
             $atorOk = false;
             foreach ($us as $c) {
                 if ($c['usuario'] === ($ator['usuario'] ?? null)) {
@@ -903,8 +932,7 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
                     $us[$i] = $c;
                 }
             }
-            $admins = array_filter($us, static fn (array $c): bool => $c['admin'] === true && $c['ativo'] === true);
-            if ($admins === []) {
+            if (d26_deixaria_sem_admin($antesUs, $us)) {
                 $d = $original;
                 return 'ultimo-admin';
             }

@@ -454,12 +454,12 @@ function emailB3Criar(Ambiente $a, string $login, string $email): Resposta
 
 teste('e-mail: E20t criar envia E1 ao endereço informado, com o link da resposta e "email": "enviado"', function (): void {
     emailB3Com([], function (Ambiente $a, array $falso): void {
-        $r = emailB3Criar($a, 'ana', 'ana@example.com');
+        $r = emailB3Criar($a, 'ana', 'ana@teste.drpetrus.top');
         igual(200, $r->status, 'criar: ' . $r->corpo);
         igual('enviado', $r->json()['email'] ?? null, 'a resposta diz enviado');
         $conversa = correioConversaFinal($falso);
         $m = emailB3Mensagem($conversa);
-        igual('ana@example.com', emailB3Destinatario((string) $conversa), 'destinatário');
+        igual('ana@teste.drpetrus.top', emailB3Destinatario((string) $conversa), 'destinatário');
         igual('nao-responda@drpetrus.top', $m['de'], 'remetente exato');
         igual('Crie a sua senha de acesso', $m['assunto'], 'assunto');
         igual(emailB3CorpoConvite('ana', EMB3_ORIGEM . $r->json()['convite']), $m['corpo'], 'corpo igual ao ratificado, com o link da resposta');
@@ -468,18 +468,18 @@ teste('e-mail: E20t criar envia E1 ao endereço informado, com o link da respost
 
 teste('e-mail: E21t criar com o SMTP recusando (550): conta criada, convite válido, "email": "falhou", envioFalhouEm e erros.log só com etapa e código', function (): void {
     emailB3Com(['rcpt' => ['550 caixa de destino recusada']], function (Ambiente $a): void {
-        $r = emailB3Criar($a, 'ana', 'ana@example.com');
+        $r = emailB3Criar($a, 'ana', 'ana@teste.drpetrus.top');
         igual(200, $r->status, 'criar mesmo com o e-mail falhando');
         igual('falhou', $r->json()['email'] ?? null, 'a resposta diz falhou');
         $token = conviteTokenDe($r);
         $c = emailContaCrua($a, 'ana');
-        igual('ana@example.com', $c['email'] ?? null, 'a conta foi criada com o e-mail');
+        igual('ana@teste.drpetrus.top', $c['email'] ?? null, 'a conta foi criada com o e-mail');
         verdadeiro(is_string($c['envioFalhouEm'] ?? null), 'envioFalhouEm gravado');
         igual($c['envioFalhouEm'], emailListada($a, 'ana')['envioFalhouEm'] ?? null, 'a listagem do administrador devolve a marca da falha (EM-F1-ENVIOFALHOU)');
         igual(hash('sha256', $token), $c['convite']['hash'] ?? null, 'o convite continua válido');
         $log = (string) @file_get_contents($a->priv . '/erros.log');
         contem('envio etapa=destinatario codigo=550', $log, 'a etapa e o código no erros.log');
-        naoContem('ana@example.com', $log, 'o endereço não vai ao log');
+        naoContem('ana@teste.drpetrus.top', $log, 'o endereço não vai ao log');
         naoContem($token, $log, 'o token não vai ao log');
         naoContem('caixa de destino', $log, 'o texto do servidor não vai ao log');
     });
@@ -487,7 +487,7 @@ teste('e-mail: E21t criar com o SMTP recusando (550): conta criada, convite vál
 
 teste('e-mail: E22t redefinir envia E3 quando a conta tem e-mail; sem e-mail, "sem-email" e nenhuma conexão', function (): void {
     emailB3Com([], function (Ambiente $a, array $falso): void {
-        emailB3Semear($a, 'ana', 'ana@example.com');
+        emailB3Semear($a, 'ana', 'ana@teste.drpetrus.top');
         $r = $a->entrar()->post('/api/usuarios.php', ['acao' => 'redefinir', 'usuario' => 'ana']);
         igual(200, $r->status, 'redefinir: ' . $r->corpo);
         igual('enviado', $r->json()['email'] ?? null, 'a resposta diz enviado');
@@ -508,7 +508,7 @@ teste('e-mail: E22t redefinir envia E3 quando a conta tem e-mail; sem e-mail, "s
 teste('e-mail: E23t senha criada pelo link envia E4 depois do 303; sem e-mail, nenhuma conexão; falha do E4 não muda o 303 nem a sessão', function (): void {
     emailB3Com([], function (Ambiente $a, array $falso): void {
         // O aviso sai depois de terminar a resposta: uma pausa logo depois do término segura a conexão ao SMTP.
-        $token = emailB3SemearConvite($a, 'ana', 'ana@example.com');
+        $token = emailB3SemearConvite($a, 'ana', 'ana@teste.drpetrus.top');
         $c = $a->cliente();
         $csrf = cvb2Campo(cvb2Casca($c)->corpo, 'csrf');
         verdadeiro($csrf !== '', 'a página traz o CSRF');
@@ -531,7 +531,7 @@ teste('e-mail: E23t senha criada pelo link envia E4 depois do 303; sem e-mail, n
         igual(false, is_file($falso['conversa']), 'conta sem e-mail: nenhuma conexão');
     });
     emailB3Com(['rcpt' => ['550 caixa de destino recusada']], function (Ambiente $a): void {
-        $token = emailB3SemearConvite($a, 'ana', 'ana@example.com');
+        $token = emailB3SemearConvite($a, 'ana', 'ana@teste.drpetrus.top');
         $c = $a->cliente();
         $csrf = cvb2Campo(cvb2Casca($c)->corpo, 'csrf');
         $r = cvb2Enviar($c, cvb2Campos($token, $csrf, EMB3_SENHA_NOVA));
@@ -545,7 +545,7 @@ teste('e-mail: E23t senha criada pelo link envia E4 depois do 303; sem e-mail, n
 teste('e-mail: E24t envio bem-sucedido depois de uma falha apaga envioFalhouEm', function (): void {
     // A falha anterior é a precondição gravada na conta; a falha em si é coberta pelo E21t.
     emailB3Com([], function (Ambiente $a): void {
-        emailB3Semear($a, 'ana', 'ana@example.com', ['envioFalhouEm' => '2026-11-08T10:00:00+00:00']);
+        emailB3Semear($a, 'ana', 'ana@teste.drpetrus.top', ['envioFalhouEm' => '2026-11-08T10:00:00+00:00']);
         igual('2026-11-08T10:00:00+00:00', emailListada($a, 'ana')['envioFalhouEm'] ?? null, 'antes do envio, a listagem devolve a marca gravada (EM-F1-ENVIOFALHOU)');
         $r = $a->entrar()->post('/api/usuarios.php', ['acao' => 'redefinir', 'usuario' => 'ana']);
         igual('enviado', $r->json()['email'] ?? null, 'o envio deu certo');
@@ -559,14 +559,14 @@ teste('e-mail: E25t token e endereço gerados na suíte não aparecem em erros.l
     $tokens = [];
     $privs = [];
     emailB3Com(['rcpt' => ['550 caixa de destino recusada']], function (Ambiente $a) use (&$tokens, &$privs): void {
-        $r = emailB3Criar($a, 'ana', 'ana@example.com');
+        $r = emailB3Criar($a, 'ana', 'ana@teste.drpetrus.top');
         igual('falhou', $r->json()['email'] ?? null, 'envio que falha');
         $tokens[] = conviteTokenDe($r);
         $privs[] = $a->priv;
         contem('envio etapa=', (string) @file_get_contents($a->priv . '/erros.log'), 'piso: o erros.log tem a linha de etapa');
     });
     emailB3Com([], function (Ambiente $a, array $falso) use (&$tokens, &$privs): void {
-        $r = emailB3Criar($a, 'bia', 'bia@example.com');
+        $r = emailB3Criar($a, 'bia', 'bia@teste.drpetrus.top');
         igual('enviado', $r->json()['email'] ?? null, 'envio que chega');
         $tokens[] = conviteTokenDe($r);
         $privs[] = $a->priv;
@@ -585,8 +585,8 @@ teste('e-mail: E25t token e endereço gerados na suíte não aparecem em erros.l
             foreach ($tokens as $token) {
                 naoContem($token, $texto, basename($arq) . ': token');
             }
-            naoContem('ana@example.com', $texto, basename($arq) . ': endereço');
-            naoContem('bia@example.com', $texto, basename($arq) . ': endereço');
+            naoContem('ana@teste.drpetrus.top', $texto, basename($arq) . ': endereço');
+            naoContem('bia@teste.drpetrus.top', $texto, basename($arq) . ': endereço');
         }
     }
     verdadeiro($arquivos > 0, 'piso: a varredura leu arquivos do privado');
@@ -604,7 +604,7 @@ teste('e-mail: EM-B3 envioFalhouEm de tipo errado no arquivo dá indisponível (
 
 teste('e-mail: EM-B3 sem término de resposta do servidor, o aviso E4 registra envio-sincrono no erros.log (uma linha)', function (): void {
     emailB3Com([], function (Ambiente $a, array $falso): void {
-        $token = emailB3SemearConvite($a, 'ana', 'ana@example.com');
+        $token = emailB3SemearConvite($a, 'ana', 'ana@teste.drpetrus.top');
         $c = $a->cliente();
         $csrf = cvb2Campo(cvb2Casca($c)->corpo, 'csrf');
         igual(303, cvb2Enviar($c, cvb2Campos($token, $csrf, EMB3_SENHA_NOVA))->status, 'criou a senha');
@@ -618,21 +618,21 @@ teste('e-mail: corrida P9: o E3 do redefinir vai ao endereço que a conta tinha 
     // Janela do bug: o redefinir solta o lock, e a leitura do e-mail vinha depois, fora dele. Por isso o pedido de
     // redefinir pausa DEPOIS do agir e ANTES do envio; o outro admin troca o e-mail nesse intervalo.
     emailB3Com([], function (Ambiente $a, array $falso): void {
-        emailB3Semear($a, 'ana', 'ana@example.com');
+        emailB3Semear($a, 'ana', 'ana@teste.drpetrus.top');
         $admin = $a->entrar();
         $a->semearUsuario('outra', 'SenhaOutraAdmin-2026', true, false);
         $outro = $a->entrar('outra', 'SenhaOutraAdmin-2026');
         file_put_contents($a->priv . '/pausa-redefinir-antes-enviar', 'ana');
         $reqA = postSemEsperar($admin, '/api/usuarios.php', ['acao' => 'redefinir', 'usuario' => 'ana']);
         pausaEsperarChegada($reqA, $a, 'redefinir-antes-enviar');
-        $rB = emailPedir($outro, ['usuario' => 'ana', 'email' => 'nova@example.com']);
+        $rB = emailPedir($outro, ['usuario' => 'ana', 'email' => 'nova@teste.drpetrus.top']);
         igual(200, $rB->status, 'a troca de e-mail na janela: ' . $rB->corpo);
         pausaSoltar($a, 'redefinir-antes-enviar');
         [$statusA, $jsonA] = postConcluir($reqA);
         igual(200, $statusA, 'redefinir de A');
         igual('enviado', $jsonA['email'] ?? null, 'a resposta diz enviado');
-        igual('ana@example.com', emailB3Destinatario((string) correioConversaFinal($falso)), 'o E3 vai ao endereço do lock, não ao endereço trocado na janela');
-        igual('nova@example.com', emailDeConta($a, 'ana'), 'a troca de B ficou gravada');
+        igual('ana@teste.drpetrus.top', emailB3Destinatario((string) correioConversaFinal($falso)), 'o E3 vai ao endereço do lock, não ao endereço trocado na janela');
+        igual('nova@teste.drpetrus.top', emailDeConta($a, 'ana'), 'a troca de B ficou gravada');
     }, ['workers' => 4]);
 });
 
@@ -982,11 +982,11 @@ teste('e-mail: D1 o envio sai FORA do lock: com a saudação do SMTP segurada, u
     $marca = dirTemporario() . '/segura-saudacao';
     file_put_contents($marca, "1\n");
     emailB3Com(['esperarArquivo' => $marca], function (Ambiente $a, array $falso) use ($marca): void {
-        emailB3Semear($a, 'bia', 'bia@example.com');
+        emailB3Semear($a, 'bia', 'bia@teste.drpetrus.top');
         $a->semearUsuario('outra', 'SenhaOutraAdmin-2026', true, false);
         $outro = $a->entrar('outra', 'SenhaOutraAdmin-2026');
         $admin = $a->entrar();
-        $reqA = postSemEsperar($admin, '/api/usuarios.php', ['acao' => 'criar', 'usuario' => 'ana', 'email' => 'ana@example.com']);
+        $reqA = postSemEsperar($admin, '/api/usuarios.php', ['acao' => 'criar', 'usuario' => 'ana', 'email' => 'ana@teste.drpetrus.top']);
         $chegou = $falso['dir'] . '/conversa.bin.chegou';
         $limite = microtime(true) + 15;
         while (!is_file($chegou) && microtime(true) < $limite) {
@@ -994,7 +994,7 @@ teste('e-mail: D1 o envio sai FORA do lock: com a saudação do SMTP segurada, u
             usleep(20000);
         }
         verdadeiro(is_file($chegou), 'o envio de A chegou à saudação segurada');
-        $reqB = postSemEsperar($outro, '/api/usuarios.php', ['acao' => 'email', 'usuario' => 'bia', 'email' => 'nova@example.com']);
+        $reqB = postSemEsperar($outro, '/api/usuarios.php', ['acao' => 'email', 'usuario' => 'bia', 'email' => 'nova@teste.drpetrus.top']);
         $codigoB = 0;
         $limite = microtime(true) + 5;
         while ($codigoB === 0 && microtime(true) < $limite) {

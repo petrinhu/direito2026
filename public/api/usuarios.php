@@ -180,12 +180,16 @@ d26_responder(200, ['ok' => true]);
 
 /**
  * Envio do painel (8.1.4) e marca de falha (8.1.2). O e-mail sai aqui, depois do lock do agir (TE1). Devolve
- * 'enviado' ou 'falhou': a marca envioFalhouEm é gravada na falha e apagada no envio bem-sucedido.
+ * 'enviado', 'falhou', 'teto' ou 'reservado': a marca envioFalhouEm é gravada na falha e apagada no envio bem-sucedido.
+ * 'reservado' (ROBO-EMAIL-RESERVADO) é destino em domínio reservado: não sai, não reserva o teto e não grava marca nem erro.
  *
  * @param array{destinatario: string, assunto: string, corpo: string} $mensagem
  */
 function d26_painel_enviar(string $priv, string $login, array $mensagem): string
 {
+    if (d26_correio_destino_reservado($mensagem['destinatario'])) {
+        return 'reservado';
+    }
     // EM-SMTP-TETO-TOTAL: com o total do dia cheio, o e-mail não sai. A conta e o link existem; a marca fica.
     if (!d26_correio_reservar_total($priv, time())) {
         d26_contas_marcar_envio($priv, $login, gmdate('c'));

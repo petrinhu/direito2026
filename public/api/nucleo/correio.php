@@ -127,6 +127,36 @@ function d26_correio_destino_ascii(string $destino): bool
     return preg_match('/^[\x21-\x7E]+\z/', $destino) === 1;
 }
 
+/** Domínios reservados (RFC 2606/6761): os de exemplo e os TLDs de uso especial, com subdomínios. */
+const D26_DOMINIOS_RESERVADOS = ['example.com', 'example.net', 'example.org', 'test', 'example', 'invalid', 'localhost'];
+
+/**
+ * Pura. Diz se o destino cai num domínio reservado, para o servidor não enviar nem reservar o teto (ROBO-EMAIL-RESERVADO).
+ * Normaliza: tira espaços das pontas, põe em minúsculas, pega o domínio depois do último @ e tira um ponto final.
+ * Sem @ ou com domínio vazio não suprime: o validador de e-mail recusa esses casos antes.
+ */
+function d26_correio_destino_reservado(string $destino): bool
+{
+    $texto = strtolower(trim($destino));
+    $arroba = strrpos($texto, '@');
+    if ($arroba === false) {
+        return false;
+    }
+    $dominio = substr($texto, $arroba + 1);
+    if (str_ends_with($dominio, '.')) {
+        $dominio = substr($dominio, 0, -1);
+    }
+    if ($dominio === '') {
+        return false;
+    }
+    foreach (D26_DOMINIOS_RESERVADOS as $reservado) {
+        if ($dominio === $reservado || str_ends_with($dominio, '.' . $reservado)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /**
  * Valida tudo o que vai ao fio antes de abrir conexão. Cabeçalho com CR, LF ou NUL é recusado aqui,
  * porque sem isso um destinatário ou um assunto abriria cabeçalho novo (injeção).

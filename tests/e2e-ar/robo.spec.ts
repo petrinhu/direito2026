@@ -63,7 +63,12 @@ async function criarPeloPainel(page: Page, usuario: string, email: string): Prom
     ),
     page.getByRole('button', { name: 'Criar usuário' }).click()
   ]);
-  const corpo = (await resposta.json()) as { convite?: string };
+  const corpo = (await resposta.json()) as { convite?: string; email?: string };
+  // Com e-mail de domínio reservado, o servidor não tenta o envio e responde email: 'reservado'.
+  expect(
+    corpo.email,
+    'o servidor tentou enviar e-mail ao robô (a resposta do painel devia trazer email: reservado)'
+  ).toBe('reservado');
   return corpo.convite ?? '';
 }
 

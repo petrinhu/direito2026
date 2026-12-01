@@ -126,9 +126,56 @@ function d26_portao_navegacao(): bool
 }
 
 /**
+ * Tipo de mídia (sem parâmetros) de cada extensão que o gerador do pacote produz. Espelha
+ * TIPO_POR_EXTENSAO de scripts/apoio/pacotePublico.ts; a suíte (portao.teste.php) confere os dois.
+ * Lista fechada: extensão fora dela reprova o manifesto inteiro (LU-F2.4-N2).
+ */
+const D26_TIPO_POR_EXTENSAO = [
+    'html' => 'text/html',
+    'js' => 'text/javascript',
+    'css' => 'text/css',
+    'json' => 'application/json',
+    'woff2' => 'font/woff2',
+    'png' => 'image/png',
+    'jpg' => 'image/jpeg',
+    'avif' => 'image/avif',
+    'webp' => 'image/webp',
+];
+
+/**
+ * Extensão do nome do arquivo, pela mesma regra de tipoDoApp: depois do último ponto, que não pode
+ * ser o primeiro caractere do nome. Sem baixar caixa. Null quando não há extensão.
+ */
+function d26_extensao_do_app(string $chave): ?string
+{
+    $barra = strrpos($chave, '/');
+    $nome = $barra === false ? $chave : substr($chave, $barra + 1);
+    $ponto = strrpos($nome, '.');
+    if ($ponto === false || $ponto === 0) {
+        return null;
+    }
+    return substr($nome, $ponto + 1);
+}
+
+/**
+ * Verdadeiro quando o tipo declarado (tipo de mídia, antes do ';', sem caixa) é o que a extensão
+ * da chave pede. Extensão fora da tabela é falso: a lista é fechada.
+ */
+function d26_tipo_confere(string $chave, string $tipo): bool
+{
+    $extensao = d26_extensao_do_app($chave);
+    if ($extensao === null || !isset(D26_TIPO_POR_EXTENSAO[$extensao])) {
+        return false;
+    }
+    $midia = strtolower(trim(explode(';', $tipo, 2)[0]));
+    return $midia === D26_TIPO_POR_EXTENSAO[$extensao];
+}
+
+/**
  * Manifesto do app, validado por inteiro. Qualquer desvio é D26Indisponivel: chave com
- * '..', barra inicial, NUL ou vazia; entrada sem tipo textual. Manifesto ilegível
- * também. Nada parcial sai.
+ * '..', barra inicial, NUL ou vazia; entrada sem tipo textual; tipo que não casa com a extensão
+ * da chave (ou extensão fora da tabela fechada), para que um .js nunca saia como text/html.
+ * Manifesto ilegível também. Nada parcial sai.
  *
  * @return array<string, array{tipo: string}>
  */
@@ -146,7 +193,8 @@ function d26_portao_manifesto(string $atual): array
     foreach ($arquivos as $chave => $entrada) {
         $ruim = !is_string($chave) || $chave === '' || str_contains($chave, '..')
             || str_contains($chave, "\0") || str_starts_with($chave, '/')
-            || !is_array($entrada) || !is_string($entrada['tipo'] ?? null) || $entrada['tipo'] === '';
+            || !is_array($entrada) || !is_string($entrada['tipo'] ?? null) || $entrada['tipo'] === ''
+            || !d26_tipo_confere($chave, $entrada['tipo']);
         if ($ruim) {
             throw new D26Indisponivel('manifesto com entrada inválida');
         }

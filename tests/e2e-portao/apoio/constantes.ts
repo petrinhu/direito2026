@@ -45,6 +45,10 @@ export const DESTINO_JURI = '/p/p1/juri-simulado';
 /** Id de imagem sintética da Júri: 32 hex, como o formato do índice (imagem.php). */
 export const ID_IMAGEM_SINTETICA = '0123456789abcdef0123456789abcdef';
 
+/** Dimensões da imagem sintética da Júri: o juri.json as declara para o espaço reservado (IMG-CLS-RESERVA). */
+export const LARGURA_IMAGEM_SINTETICA = 1200;
+export const ALTURA_IMAGEM_SINTETICA = 800;
+
 /** Trecho do conteúdo sintético do Interdisciplinar (conteudoRestritoFalso), para provar que chegou. */
 export const TRECHO_CONTEUDO_INTERDISCIPLINAR = 'Bloco fictício 1';
 

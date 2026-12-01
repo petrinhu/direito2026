@@ -22,7 +22,13 @@ import {
 } from 'node:fs';
 import { dirname, extname, join, relative, sep } from 'node:path';
 import { conteudoRestritoFalso } from '../../unidade/apoio/conteudoRestritoFalso';
-import { ID_IMAGEM_SINTETICA } from './constantes';
+import { conteudoJuriFalso } from '../../unidade/apoio/conteudoJuriFalso';
+import { deflateSync, crc32 } from 'node:zlib';
+import {
+  ALTURA_IMAGEM_SINTETICA,
+  ID_IMAGEM_SINTETICA,
+  LARGURA_IMAGEM_SINTETICA
+} from './constantes';
 
 /** Raiz do ambiente de teste. Só aceita caminho sob site-login-unico (guarda do rmSync, L-53). */
 export const AMBIENTE = process.env.E2E_PORTAO_AMBIENTE ?? '/var/tmp/site-login-unico/f44/ambiente';
@@ -67,11 +73,52 @@ const TIPOS: Record<string, string> = {
   '.webmanifest': 'application/manifest+json; charset=utf-8'
 };
 
-/** PNG 1x1 sintético (bytes inventados para a Júri; não é imagem real). */
-const PNG_SINTETICO = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
-  'base64'
-);
+/**
+ * PNG sintético de cor única, do tamanho declarado no juri.json: a reserva de espaço só se
+ * prova com uma imagem de altura real (a de 1x1 não moveria nada). Bytes inventados (L-28).
+ */
+function pngSintetico(largura: number, altura: number): Buffer {
+  const trecho = (tipo: string, dados: Buffer): Buffer => {
+    const cabeca = Buffer.alloc(8);
+    cabeca.writeUInt32BE(dados.length, 0);
+    cabeca.write(tipo, 4, 'ascii');
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(Buffer.concat([Buffer.from(tipo, 'ascii'), dados])) >>> 0, 0);
+    return Buffer.concat([cabeca, dados, crc]);
+  };
+  const cabecalho = Buffer.alloc(13);
+  cabecalho.writeUInt32BE(largura, 0);
+  cabecalho.writeUInt32BE(altura, 4);
+  cabecalho.set([8, 2, 0, 0, 0], 8);
+  const linha = Buffer.alloc(1 + largura * 3, 0xc8);
+  linha[0] = 0;
+  const brutos = Buffer.concat(Array.from({ length: altura }, () => linha));
+  return Buffer.concat([
+    Buffer.from('89504e470d0a1a0a', 'hex'),
+    trecho('IHDR', cabecalho),
+    trecho('IDAT', deflateSync(brutos)),
+    trecho('IEND', Buffer.alloc(0))
+  ]);
+}
+
+const PNG_SINTETICO = pngSintetico(LARGURA_IMAGEM_SINTETICA, ALTURA_IMAGEM_SINTETICA);
+
+/** juri.json válido e sintético: uma imagem, do índice do acervo, com as dimensões da foto. */
+function juriSintetico(): unknown {
+  const base = conteudoJuriFalso() as unknown as Record<string, unknown>;
+  return {
+    ...base,
+    imagens: [
+      {
+        id: ID_IMAGEM_SINTETICA,
+        legenda: 'Legenda sintética da imagem',
+        fontes: ['Fonte sintética da imagem'],
+        largura: LARGURA_IMAGEM_SINTETICA,
+        altura: ALTURA_IMAGEM_SINTETICA
+      }
+    ]
+  };
+}
 
 function garantirSeguro(caminho: string): void {
   if (!caminho.includes('site-login-unico')) {
@@ -166,7 +213,7 @@ export function prepararAmbiente(dist: string): void {
 
   const conteudo = join(PRIVADO, 'conteudo');
   writeFileSync(join(conteudo, 'interdisciplinar.json'), JSON.stringify(conteudoRestritoFalso()));
-  writeFileSync(join(conteudo, 'juri.json'), '{"titulo":"fixture sintética","perguntas":[1,2]}');
+  writeFileSync(join(conteudo, 'juri.json'), JSON.stringify(juriSintetico()));
   for (const arq of ['interdisciplinar.json', 'juri.json']) chmodSync(join(conteudo, arq), 0o600);
 
   const imagens = join(PRIVADO, 'imagens');

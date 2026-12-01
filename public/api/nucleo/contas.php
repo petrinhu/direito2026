@@ -271,7 +271,9 @@ function d26_conta_validar(array $c): array
         && (!array_key_exists('vigenteAparelho', $c) || d26_hash_hex_valido($c['vigenteAparelho']))
         && (!array_key_exists('usoSimultaneo', $c) || is_int($c['usoSimultaneo']))
         && (!array_key_exists('quedaContadaPara', $c) || d26_hash_hex_valido($c['quedaContadaPara']))
-        && (!array_key_exists('bloqueada', $c) || d26_bloqueio_valido($c['bloqueada']));
+        && (!array_key_exists('bloqueada', $c) || d26_bloqueio_valido($c['bloqueada']))
+        && (!array_key_exists('avisoNovidades', $c) || is_bool($c['avisoNovidades']))
+        && (!array_key_exists('avisoPerguntadoEm', $c) || is_string($c['avisoPerguntadoEm']));
     if (!$ok) {
         throw new D26Indisponivel('conta com campo de tipo inválido');
     }
@@ -521,6 +523,8 @@ function d26_conta_publica(array $c, ?int $agora = null, ?bool $conectado = null
         'admin' => (bool) $c['admin'],
         'ativo' => (bool) $c['ativo'],
         'deveTrocarSenha' => (bool) $c['deveTrocarSenha'],
+        // Aviso de novidades (EMN-F1): só o booleano. Conta antiga, sem o campo, vale ligada. avisoPerguntadoEm não sai.
+        'avisoNovidades' => ($c['avisoNovidades'] ?? true) === true,
         'criadoEm' => $c['criadoEm'],
         'ultimoLogin' => $c['ultimoLogin'],
         'aparelhos' => is_array($c['aparelhos'] ?? null) ? count($c['aparelhos']) : 0,

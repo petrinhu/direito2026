@@ -609,13 +609,33 @@ test.describe('a 1280 px, com WebGL: a figura entra em 3D', () => {
       )
       .toBe(0);
     const medidas = await page.evaluate(() => {
-      const b = (document.activeElement as HTMLElement).getBoundingClientRect();
-      const cab = document.querySelector('header.barra-topo')!.getBoundingClientRect();
-      return { botao: b.bottom, cabecalho: cab.bottom };
+      const botao = document.activeElement as HTMLElement;
+      const b = botao.getBoundingClientRect();
+      const cab = document.querySelector('header.barra-topo') as HTMLElement;
+      const limite = Math.max(0, cab.getBoundingClientRect().bottom);
+      const centro = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
+      return {
+        barra: cab.classList.contains('barra-topo--oculta') ? 'recolhida' : 'visivel',
+        limite,
+        topo: b.top,
+        base: b.bottom,
+        altura: innerHeight,
+        noBotao: centro !== null && botao.contains(centro),
+        cobertoPor: centro
+          ? `${centro.tagName}.${String(centro.getAttribute('class') ?? '').slice(0, 40)}`
+          : 'nada'
+      };
     });
-    expect(medidas.botao, 'o botão "Testar som" ficou sob o cabeçalho').toBeGreaterThan(
-      medidas.cabecalho
-    );
+    test.info().annotations.push({
+      type: 'c5-barra',
+      description: `barra ${medidas.barra}, limite ${medidas.limite}, botão de ${medidas.topo} a ${medidas.base}`
+    });
+    expect(
+      medidas.topo,
+      `botão "Testar som" sob o cabeçalho (barra ${medidas.barra})`
+    ).toBeGreaterThanOrEqual(medidas.limite - 1);
+    expect(medidas.base, 'botão "Testar som" passa da janela').toBeLessThanOrEqual(medidas.altura);
+    expect(medidas.noBotao, `centro do botão coberto por ${medidas.cobertoPor}`).toBe(true);
   });
 
   test('rolar com a roda do mouse durante a volta tira o canvas da janela (PIR-H7)', async ({

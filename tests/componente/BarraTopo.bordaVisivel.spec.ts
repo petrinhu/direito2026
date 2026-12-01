@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import BarraTopo from '@/ui/layout/BarraTopo.vue';
 import { criarStoreTema } from '@/app/stores/tema';
@@ -136,5 +136,32 @@ describe('BarraTopo publica a borda de baixo visível', () => {
       await esperarQuadro();
       expect(document.documentElement.style.getPropertyValue(VARIAVEL)).toBe('0px');
     });
+  });
+});
+
+describe('teto do acompanhamento da transição', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.documentElement.style.removeProperty(VARIAVEL);
+  });
+
+  it('um transitionrun sem transitionend não deixa o rAF pendente depois de 1000 ms', () => {
+    const quadros: FrameRequestCallback[] = [];
+    let agora = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => agora);
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      quadros.push(cb);
+      return quadros.length;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    const wrapper = montar();
+    bordaDeBaixo(wrapper, 71);
+    wrapper.find('header').element.dispatchEvent(evento('transitionrun', 'transform'));
+    for (let t = 0; t <= 3000 && quadros.length > 0; t += 16) {
+      agora = t;
+      for (const cb of quadros.splice(0)) cb(t);
+    }
+    expect(quadros).toHaveLength(0);
+    wrapper.unmount();
   });
 });

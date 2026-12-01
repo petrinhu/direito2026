@@ -146,7 +146,21 @@ async function centralizar(page: Page, seletor: string): Promise<void> {
       window.scrollTo({ top: window.scrollY + delta, behavior: 'auto' });
     }, seletor);
   } else {
-    await alvo.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    // No 3D, o centro vai para o meio da faixa livre (do cabeçalho fixo até a janela), como na plana.
+    // Centrar na janela inteira põe o palco, agora menor que a faixa, com a borda de cima sob o cabeçalho.
+    await page.evaluate((sel) => {
+      const el = document.querySelector(sel) as HTMLElement;
+      const cab = document.querySelector('header.barra-topo') as HTMLElement | null;
+      const topo =
+        cab && getComputedStyle(cab).position === 'fixed'
+          ? parseFloat(
+              getComputedStyle(document.documentElement).getPropertyValue('--altura-cabecalho')
+            )
+          : 0;
+      const r = el.getBoundingClientRect();
+      const delta = (r.top + r.bottom) / 2 - (topo + innerHeight) / 2;
+      window.scrollTo({ top: window.scrollY + delta, behavior: 'auto' });
+    }, seletor);
   }
   await expect
     .poll(
@@ -645,20 +659,44 @@ test.describe('a 1280 px, com WebGL: a figura entra em 3D', () => {
   }) => {
     await abrirUnidade(page, 'bloco-13');
     await expect(page.locator('#figura-piramide-kelsen')).toHaveAttribute('data-3d', 'on');
-    await centralizar(page, '#figura-piramide-kelsen .figura-piramide3d');
     await instalarPosicaoReportada(page);
-    // Desce até o palco sair da janela por baixo (o cabeçalho some), depois sobe até o topo encostar
-    // no cabeçalho revelado: scroll-padding-top (--altura-cabecalho) põe o topo exatamente na borda.
+    // Desce até o cabeçalho sumir (rolagem para baixo), depois sobe até o topo do palco encostar na borda
+    // do cabeçalho revelado (--altura-cabecalho). Subir é a rolagem que revela a barra.
     await page.evaluate(() => {
-      const palco = document.querySelector('#figura-piramide-kelsen .figura-piramide3d') as HTMLElement;
+      const palco = document.querySelector(
+        '#figura-piramide-kelsen .figura-piramide3d'
+      ) as HTMLElement;
       palco.scrollIntoView({ block: 'end' });
+      window.scrollBy(0, 300);
     });
     await esperarRolagemEntregue(page);
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          document.querySelector('header.barra-topo')?.classList.contains('barra-topo--oculta')
+        )
+      )
+      .toBe(true);
     await page.evaluate(() => {
-      const palco = document.querySelector('#figura-piramide-kelsen .figura-piramide3d') as HTMLElement;
-      palco.scrollIntoView({ block: 'start' });
+      const palco = document.querySelector(
+        '#figura-piramide-kelsen .figura-piramide3d'
+      ) as HTMLElement;
+      const altura = parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue('--altura-cabecalho')
+      );
+      window.scrollBy(0, palco.getBoundingClientRect().top - altura);
     });
     await esperarRolagemEntregue(page);
+    const alinhado = await page.evaluate(() => {
+      const palco = document.querySelector(
+        '#figura-piramide-kelsen .figura-piramide3d'
+      ) as HTMLElement;
+      const altura = parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue('--altura-cabecalho')
+      );
+      return Math.abs(palco.getBoundingClientRect().top - altura);
+    });
+    expect(alinhado, 'topo do palco na borda do cabeçalho antes da medida').toBeLessThanOrEqual(1);
     await expect
       .poll(() =>
         page.evaluate(
@@ -711,7 +749,9 @@ test.describe('a 1280 px, com WebGL: a figura entra em 3D', () => {
     });
     expect(m.pilhaTopo, 'a pilha inferior existe, e a reserva dela é medida nela').not.toBeNull();
     expect(m.temBotao, 'o botão "Testar som" está no palco').toBe(true);
-    expect(m.palcoTopo, 'topo do palco sob o cabeçalho revelado').toBeGreaterThanOrEqual(m.altura - 1);
+    expect(m.palcoTopo, 'topo do palco sob o cabeçalho revelado').toBeGreaterThanOrEqual(
+      m.altura - 1
+    );
     expect(
       m.palcoBase,
       `base do palco (controles e cena) passa da faixa livre, acima da pilha em ${m.pilhaTopo}`
@@ -722,6 +762,7 @@ test.describe('a 1280 px, com WebGL: a figura entra em 3D', () => {
       Math.abs(m.cenaLargura / m.cenaAltura / (760 / 600) - 1),
       `proporção da cena ${m.cenaLargura}x${m.cenaAltura}`
     ).toBeLessThanOrEqual(0.01);
+    await capturar(page, 'piramide-palco-cabe-1280-kelsen');
   });
 
   test('com o cabeçalho fora do modo fixo (--altura-cabecalho=0), o palco continua cabendo acima da pilha (PIR-PALCO-CABE)', async ({
@@ -729,12 +770,12 @@ test.describe('a 1280 px, com WebGL: a figura entra em 3D', () => {
   }) => {
     await abrirUnidade(page, 'bloco-13');
     await expect(page.locator('#figura-piramide-kelsen')).toHaveAttribute('data-3d', 'on');
-    await centralizar(page, '#figura-piramide-kelsen .figura-piramide3d');
+    await instalarPosicaoReportada(page);
     await page.evaluate(() => {
       document.documentElement.style.setProperty('--altura-cabecalho', '0px');
-      (document.querySelector('#figura-piramide-kelsen .figura-piramide3d') as HTMLElement).scrollIntoView(
-        { block: 'start' }
-      );
+      (
+        document.querySelector('#figura-piramide-kelsen .figura-piramide3d') as HTMLElement
+      ).scrollIntoView({ block: 'start' });
     });
     await esperarRolagemEntregue(page);
     const m = await page.evaluate(() => {

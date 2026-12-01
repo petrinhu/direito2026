@@ -146,9 +146,9 @@ describe('teto do acompanhamento da transição', () => {
   });
 
   it('um transitionrun sem transitionend não deixa o rAF pendente depois de 1000 ms', () => {
-    const quadros: FrameRequestCallback[] = [];
+    const quadros: Array<(t: number) => void> = [];
     let agora = 0;
-    vi.spyOn(performance, 'now').mockImplementation(() => agora);
+    vi.spyOn(window.performance, 'now').mockImplementation(() => agora);
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
       quadros.push(cb);
       return quadros.length;

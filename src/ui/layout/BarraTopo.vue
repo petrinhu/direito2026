@@ -144,10 +144,20 @@ function publicarBordaVisivel(): void {
  * evento do raiz avisa, então a publicação acompanha frame a frame até o transitionend.
  */
 let quadroDaTransicao: number | undefined;
+/**
+ * Teto do laço: a transição de transform dura 220 ms. Se o transitionend não chegar (elemento
+ * sai do DOM ou some no meio, navegador que não dispara), o laço para aqui em vez de rodar a cada frame.
+ */
+const LIMITE_ACOMPANHAMENTO_MS = 1000;
 function acompanharTransicao(): void {
   cancelAnimationFrame(quadroDaTransicao ?? 0);
+  const inicio = window.performance.now();
   const quadro = (): void => {
     publicarBordaVisivel();
+    if (window.performance.now() - inicio >= LIMITE_ACOMPANHAMENTO_MS) {
+      quadroDaTransicao = undefined;
+      return;
+    }
     quadroDaTransicao = requestAnimationFrame(quadro);
   };
   quadroDaTransicao = requestAnimationFrame(quadro);

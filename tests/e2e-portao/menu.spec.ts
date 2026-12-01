@@ -109,3 +109,27 @@ test('a 360 px, com a gaveta aberta, a armadilha segue: Tab e Shift+Tab dão a v
   await page.keyboard.press('Escape');
   await expect(botao).toHaveAttribute('aria-expanded', 'false');
 });
+
+test('abrir a gaveta a 360 px e redimensionar para 1280 px fecha a gaveta e solta o Tab', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await entrarNoApp(page, CONTA_ADMIN, '/');
+  await page.getByRole('button', { name: BOTAO_GAVETA }).click();
+  await expect(page.getByRole('button', { name: 'Fechar menu' })).toBeVisible();
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await expect(page.locator('.layout-base__sobreposicao')).toHaveCount(0);
+  await expect(page.locator('#gaveta-do-curriculo')).not.toHaveClass(
+    /layout-base__gaveta--aberta/
+  );
+  await expect(page.locator('.barra-topo__botao-gaveta')).toHaveAttribute('aria-expanded', 'false');
+
+  await page.getByRole('button', { name: 'Sair' }).focus();
+  await page.keyboard.press('Tab');
+  const dentroDoMenu = await page.evaluate(
+    () => document.getElementById('gaveta-do-curriculo')?.contains(document.activeElement) ?? false
+  );
+  expect(dentroDoMenu, 'o foco ficou preso no menu depois de Sair').toBe(false);
+});

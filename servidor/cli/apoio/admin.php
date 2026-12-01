@@ -7,9 +7,9 @@ declare(strict_types=1);
  * arquivo (d26_atualizar_json), e só grava se a regra passa; recusa não escreve.
  *
  * Invariante, nomeada: ao sair do lock, sobra pelo menos um admin ativo, ou a
- * operação recusa e nada é gravado. É a mesma regra de d26_admin_agir
- * (public/api/nucleo/contas.php), repetida aqui porque o CLI não tem sessão de
- * ator. Os testes cli-definir-admin e cli-remover-conta fixam as duas.
+ * operação recusa e nada é gravado. Quem decide é d26_deixaria_sem_admin
+ * (public/api/nucleo/contas.php), a mesma função que d26_admin_agir chama. Os
+ * testes cli-definir-admin, cli-remover-conta e ultimo-admin-* fixam as duas portas.
  *
  * Papel de admin só muda no arquivo. Não incrementa versaoSessao: quem está
  * logado continua logado, e o papel é lido de novo a cada pedido.
@@ -30,17 +30,6 @@ function d26_admin_cli_indice(array $us, string $login): ?int
         }
     }
     return null;
-}
-
-/** @param list<array<string, mixed>> $us */
-function d26_admin_cli_admin_ativo(array $us): bool
-{
-    foreach ($us as $c) {
-        if ($c['admin'] === true && $c['ativo'] === true) {
-            return true;
-        }
-    }
-    return false;
 }
 
 /**
@@ -102,9 +91,9 @@ function d26_admin_cli_definir(string $priv, string $login, bool $admin): string
             if ($us[$i]['ativo'] !== true) {
                 return 'inativo';
             }
-            $era = $us[$i]['admin'] === true;
+            $antes = $us;
             $us[$i]['admin'] = $admin;
-            if ($era && !$admin && !d26_admin_cli_admin_ativo($us)) {
+            if (d26_deixaria_sem_admin($antes, $us)) {
                 return 'ultimo-admin';
             }
             $d['usuarios'] = $us;
@@ -132,10 +121,10 @@ function d26_admin_cli_remover(string $priv, string $login): string
             if ($i === null) {
                 return 'nao-encontrado';
             }
-            $eraAdminAtivo = $us[$i]['admin'] === true && $us[$i]['ativo'] === true;
+            $antes = $us;
             unset($us[$i]);
             $us = array_values($us);
-            if ($eraAdminAtivo && !d26_admin_cli_admin_ativo($us)) {
+            if (d26_deixaria_sem_admin($antes, $us)) {
                 return 'ultimo-admin';
             }
             $d['usuarios'] = $us;

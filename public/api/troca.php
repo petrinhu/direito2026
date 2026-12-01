@@ -34,13 +34,13 @@ if ($res['espera'] > 0) {
     d26_portao_tela(429, d26_tela_troca($token, "Muitas tentativas. Aguarde {$res['espera']} segundos."), PORTAO_CSP_TELA);
 }
 if (!d26_senha_confere($conta, $atual)) {
-    d26_portao_tela(401, d26_tela_troca($token, 'A senha atual não confere.'), PORTAO_CSP_TELA);
+    d26_portao_tela(401, d26_tela_troca($token, 'A senha atual não confere.', 'senhaAtual'), PORTAO_CSP_TELA);
 }
 d26_limite_sucesso($priv, $login, $ip, $reserva, $res['inseriu']['c']);
 
 $motivo = d26_validar_senha_nova($nova, $login, $atual);
 if ($motivo !== null) {
-    d26_portao_tela(400, d26_tela_troca($token, $motivo), PORTAO_CSP_TELA);
+    d26_portao_tela(400, d26_tela_troca($token, $motivo, 'senhaNova'), PORTAO_CSP_TELA);
 }
 
 $hashNovo = d26_hash_senha($nova);

@@ -232,19 +232,24 @@ function d26_tela_entrada(string $token, string $destino, ?string $erro = null, 
 
 /**
  * Tela de troca obrigatória: nada do app sai antes dela. O formulário vai para troca.php e
- * leva o token do cookie pré, como a tela de entrada. Com $erro, a mensagem vai em role="alert".
+ * leva o token do cookie pré, como a tela de entrada. Com $erro, a mensagem vai em role="alert" com id
+ * troca-erro. $campo ('senhaAtual' ou 'senhaNova') diz qual campo a recusa aponta: só ele leva aria-invalid
+ * e, no caso da senha nova, a descrição passa a incluir o erro. Sem $campo (limite, conflito), nenhum campo.
  */
-function d26_tela_troca(string $token, ?string $erro = null): string
+function d26_tela_troca(string $token, ?string $erro = null, ?string $campo = null): string
 {
     $titulo = $erro ?? 'Caderno de Direito';
-    $aviso = $erro === null ? '' : '<p role="alert">' . d26_tela_e($erro) . '</p>';
+    $aviso = $erro === null ? '' : '<p id="troca-erro" role="alert">' . d26_tela_e($erro) . '</p>';
+    $invalidaAtual = $campo === 'senhaAtual' ? ' aria-invalid="true"' : '';
+    $invalidaNova = $campo === 'senhaNova' ? ' aria-invalid="true"' : '';
+    $descreveNova = ($campo === 'senhaNova' ? 'troca-erro ' : '') . 'senhaNova-ajuda';
     return d26_tela_documento($titulo, '<h1>Caderno de Direito</h1>'
         . '<p>Troca de senha obrigatória antes de continuar.</p>' . $aviso
         . '<form method="post" action="/api/troca.php">'
         . '<label for="senhaAtual">Senha atual</label>'
-        . '<input id="senhaAtual" name="senhaAtual" type="password" autocomplete="current-password" required>'
+        . '<input id="senhaAtual" name="senhaAtual" type="password" autocomplete="current-password" required' . $invalidaAtual . '>'
         . '<label for="senhaNova">Senha nova (15 caracteres ou mais)</label>'
-        . '<input id="senhaNova" name="senhaNova" type="password" autocomplete="new-password" minlength="15" required aria-describedby="senhaNova-ajuda">'
+        . '<input id="senhaNova" name="senhaNova" type="password" autocomplete="new-password" minlength="15" required aria-describedby="' . $descreveNova . '"' . $invalidaNova . '>'
         . '<p id="senhaNova-ajuda">A senha precisa ter pelo menos 15 caracteres.</p>'
         . '<input type="hidden" name="csrf" value="' . d26_tela_e($token) . '">'
         . '<button type="submit">Trocar senha</button>'

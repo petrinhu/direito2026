@@ -9,9 +9,14 @@
 # Uso:
 #   recibo-navegador.sh caminho     imprime o caminho do recibo (fora do git)
 #   recibo-navegador.sh hash        imprime o hash do conteúdo das partes no HEAD
-#   recibo-navegador.sh gravar      roda a rodada inteira e, com rc=0 e partes limpas, grava o recibo
+#   recibo-navegador.sh gravar      confere antes que o build em dist-pacote/app é da versão do package.json
+#                                   (senão recusa, sem rodar a suíte); roda a rodada inteira e, com rc=0 e
+#                                   partes limpas, grava o recibo
 #   recibo-navegador.sh conferir    rc=0 se as partes estão intactas desde a última tag v* ou se o recibo
 #                                   confere (hash atual e resultado verde); senão rc=1 e a frase com o comando
+#
+# O build conferido é o de E2E_PORTAO_RAIZ (se definida) ou da raiz, o mesmo que a suíte testa: o
+# dist-pacote/app/versao.json (gravado pelo separar-pacote) precisa ter a mesma "versao" do package.json.
 #
 # A rodada é para a fila normal: rode `gravar` com ~/.claude/bin/pesado -- (um pesado por vez na máquina).
 #
@@ -90,8 +95,46 @@ decidir_repeticao() {
   fi
 }
 
+# Valor de uma chave de primeiro nível de um JSON; vazio se o arquivo falta, não lê ou o valor não é texto.
+ler_chave_json() {
+  node -e '
+    const fs = require("fs");
+    try {
+      const valor = JSON.parse(fs.readFileSync(process.argv[1], "utf8"))[process.argv[2]];
+      if (typeof valor === "string" && valor !== "") process.stdout.write(valor);
+    } catch (erro) {
+      // Sem valor: quem chama recusa.
+    }
+  ' "$1" "$2"
+}
+
+# Recusa o gravar se o build não é da versão do package.json (RECIBO-BUILD-VELHO). Não monta o build:
+# só confere e diz o comando. Sem build, sem versão no package.json ou versões diferentes: rc 1.
+conferir_build() {
+  local raiz_build="${E2E_PORTAO_RAIZ:-$RAIZ}" esperada versao_build comando
+  esperada="$(ler_chave_json "$raiz_build/package.json" version)"
+  if [ -z "$esperada" ]; then
+    echo "recibo: não foi possível ler a versão de $raiz_build/package.json; nada rodado, nada gravado" >&2
+    return 1
+  fi
+  comando="~/.claude/bin/pesado -- npm run build (e depois ~/.claude/bin/pesado -- $COMANDO_GRAVAR)"
+  versao_build="$(ler_chave_json "$raiz_build/dist-pacote/app/versao.json" versao)"
+  if [ -z "$versao_build" ]; then
+    echo "recibo: não há build em dist-pacote/app (versao.json ausente ou ilegível); a versão do package.json é $esperada." >&2
+    echo "recibo: rode $comando. Nada rodado, nada gravado." >&2
+    return 1
+  fi
+  if [ "$versao_build" != "$esperada" ]; then
+    echo "recibo: o build em dist-pacote/app é da versão $versao_build, e o package.json é da versão $esperada." >&2
+    echo "recibo: a rodada testaria um build velho. Rode $comando. Nada rodado, nada gravado." >&2
+    return 1
+  fi
+  echo "recibo: build em dist-pacote/app da versão $esperada, igual ao package.json"
+}
+
 gravar() {
   local sha hash rc dir tmp arquivo log decisao resultado observacao=""
+  conferir_build || return 1
   sha="$(git -C "$RAIZ" rev-parse HEAD)" || return 1
   if [ -n "$(git -C "$RAIZ" status --porcelain -- "${PARTES[@]}")" ]; then
     echo "recibo: as partes têm mudança sem commit; commite antes de gravar o recibo (nada gravado)" >&2

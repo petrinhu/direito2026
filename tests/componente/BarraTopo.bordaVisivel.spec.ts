@@ -64,6 +64,27 @@ describe('BarraTopo publica a borda de baixo visível', () => {
     expect(document.documentElement.style.getPropertyValue(VARIAVEL)).toBe('0px');
   });
 
+  it('transitionend de um descendente (ainda com o cabeçalho animando) não publica a borda', () => {
+    wrapper = montar();
+    bordaDeBaixo(wrapper, 71);
+    window.dispatchEvent(new Event('scroll'));
+    bordaDeBaixo(wrapper, 40);
+    wrapper
+      .find('.barra-topo__linha')
+      .element.dispatchEvent(new Event('transitionend', { bubbles: true }));
+    expect(document.documentElement.style.getPropertyValue(VARIAVEL)).toBe('71px');
+  });
+
+  it('transitionend do próprio cabeçalho republica a borda depois de assentar', async () => {
+    wrapper = montar();
+    bordaDeBaixo(wrapper, 71);
+    window.dispatchEvent(new Event('scroll'));
+    bordaDeBaixo(wrapper, 40);
+    wrapper.find('header').element.dispatchEvent(new Event('transitionend'));
+    await new Promise<void>((resolver) => requestAnimationFrame(() => resolver()));
+    expect(document.documentElement.style.getPropertyValue(VARIAVEL)).toBe('40px');
+  });
+
   it('ao desmontar, a variável sai da página', () => {
     wrapper = montar();
     bordaDeBaixo(wrapper, 71);

@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -264,5 +272,65 @@ describe('extração do resultado da decisão (gravar)', () => {
       encoding: 'utf-8'
     });
     expect(observacao.stdout.trim()).toBe('piramide3d repetido 1 vez (instável, PIR-H7)');
+  });
+});
+
+/**
+ * RECIBO-BUILD-VELHO: o portão testa o build que estiver em dist-pacote/app. Se ele for de outra versão
+ * que o package.json, o recibo fica vermelho por motivo falso. O gravar confere as duas versões antes de
+ * rodar a suíte. A suíte de verdade (22 min) não roda aqui: o "npm run test:e2e:portao" da fixture só
+ * grava uma marca no disco, e a marca mostra se a rodada foi chamada.
+ */
+describe('gravar confere o build antes da rodada (RECIBO-BUILD-VELHO)', () => {
+  const MARCA = 'rodada-chamada';
+
+  function escreverPacote(versao: string): void {
+    escrever(
+      'package.json',
+      JSON.stringify({
+        name: 'teste',
+        version: versao,
+        scripts: { 'test:e2e:portao': `node -e "require('fs').writeFileSync('${MARCA}', '')"` }
+      })
+    );
+  }
+
+  function escreverBuild(versao: string): void {
+    escrever('dist-pacote/app/versao.json', JSON.stringify({ versao, historico: [] }));
+  }
+
+  function rodadaFoiChamada(): boolean {
+    return existsSync(join(repo, MARCA));
+  }
+
+  it('versão do build igual à do package.json: segue até a rodada e grava o recibo', () => {
+    escreverPacote('1.18.41.38');
+    escreverBuild('1.18.41.38');
+    const r = script('gravar');
+    expect(r.status, r.saida).toBe(0);
+    expect(rodadaFoiChamada()).toBe(true);
+    expect(existsSync(join(pasta, 'navegador.recibo'))).toBe(true);
+  });
+
+  it('versão do build diferente da do package.json: recusa com as duas versões e o comando, sem rodar a suíte', () => {
+    escreverPacote('1.18.41.38');
+    escreverBuild('1.18.41.37');
+    const r = script('gravar');
+    expect(r.status).toBe(1);
+    expect(r.saida).toContain('1.18.41.37');
+    expect(r.saida).toContain('1.18.41.38');
+    expect(r.saida).toContain('npm run build');
+    expect(r.saida).toContain('gravar');
+    expect(rodadaFoiChamada()).toBe(false);
+    expect(existsSync(join(pasta, 'navegador.recibo'))).toBe(false);
+  });
+
+  it('build ausente (sem dist-pacote/app): recusa com código não zero, sem rodar a suíte', () => {
+    escreverPacote('1.18.41.38');
+    const r = script('gravar');
+    expect(r.status).toBe(1);
+    expect(r.saida).toContain('npm run build');
+    expect(r.saida).toContain('1.18.41.38');
+    expect(rodadaFoiChamada()).toBe(false);
   });
 });

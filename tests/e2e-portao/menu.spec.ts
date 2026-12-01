@@ -68,8 +68,8 @@ test('a 1280 px, Tab a partir de "Sair" leva o foco para fora do menu', async ({
   await entrarNoApp(page, CONTA_COMUM, '/');
   await page.getByRole('button', { name: 'Sair' }).focus();
   await page.keyboard.press('Tab');
-  const dentroDoMenu = await page.evaluate(() =>
-    document.getElementById('gaveta-do-curriculo')?.contains(document.activeElement) ?? false
+  const dentroDoMenu = await page.evaluate(
+    () => document.getElementById('gaveta-do-curriculo')?.contains(document.activeElement) ?? false
   );
   expect(dentroDoMenu, 'o foco ficou preso no menu depois de Sair').toBe(false);
 });
@@ -81,8 +81,8 @@ test('a 1280 px, Shift+Tab a partir do primeiro item visível sai do menu para t
   await entrarNoApp(page, CONTA_COMUM, '/');
   await focaveisVisiveisDaGaveta(page).first().focus();
   await page.keyboard.press('Shift+Tab');
-  const dentroDoMenu = await page.evaluate(() =>
-    document.getElementById('gaveta-do-curriculo')?.contains(document.activeElement) ?? false
+  const dentroDoMenu = await page.evaluate(
+    () => document.getElementById('gaveta-do-curriculo')?.contains(document.activeElement) ?? false
   );
   expect(dentroDoMenu, 'o Shift+Tab do primeiro item ficou no menu').toBe(false);
 });

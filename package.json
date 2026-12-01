@@ -1,7 +1,7 @@
 {
   "name": "caderno-de-direito",
   "private": true,
-  "version": "1.18.41.38",
+  "version": "1.18.41.39",
   "type": "module",
   "scripts": {
     "dev": "vite",

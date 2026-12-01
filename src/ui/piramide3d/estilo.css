@@ -190,14 +190,35 @@
 
 /* ---- Cena 3D: canvas, rótulos, guias e leitor sobrepostos ---- */
 
+/* A cena cabe na faixa livre (PIR-PALCO-CABE): da borda do cabeçalho fixo (--altura-cabecalho, 0 fora do
+   modo fixo) até a pilha inferior, descontada a altura dos controles de som. A pilha (LayoutBase.vue) não
+   publica variável própria, então a reserva é o número medido em 1280x800 (a base dela fica a 102 px do
+   fim; 109 deixa folga). A largura encolhe junto com a altura para manter a proporção 760/600. O piso de
+   200 px só evita que uma janela apertada zere a cena; o 3D exige janela de 900x600 (decidirModo.ts). */
 .pir-cena {
+  --pir-reserva-pilha: 109px;
+  --pir-altura-controles: 58px;
+  --pir-altura-livre: 100vh;
+  --pir-altura-palco: max(
+    200px,
+    calc(
+      var(--pir-altura-livre) - var(--altura-cabecalho, 0px) - var(--pir-reserva-pilha) -
+        var(--pir-altura-controles)
+    )
+  );
   position: relative;
-  width: 100%;
-  max-width: 760px;
+  width: min(100%, 760px, calc(var(--pir-altura-palco) * 760 / 600));
+  max-height: var(--pir-altura-palco);
   aspect-ratio: 760 / 600;
   margin: 0 auto;
   overflow: hidden;
   background: var(--pir-atmosfera);
+}
+
+@supports (height: 100dvh) {
+  .pir-cena {
+    --pir-altura-livre: 100dvh;
+  }
 }
 
 /* O canvas nunca intercepta o ponteiro: o tratamento é por ouvintes no documento. */

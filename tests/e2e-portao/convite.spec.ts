@@ -90,7 +90,7 @@ const e1Corpo = (login: string): string =>
     '',
     'Se você não esperava esta mensagem, pode ignorá-la.',
     '',
-    'Seu e-mail fica guardado só para enviar links de acesso como este e é apagado quando a conta é excluída. Não responda a este e-mail. Se você responder, a mensagem chega a quem administra o site e é tratada só para atender ao seu pedido.'
+    'Seu e-mail fica guardado para enviar links de acesso como este e avisos de novidades do site, e é apagado quando a conta é excluída. Se não quiser esses avisos, use o link para parar de receber que vem em cada um. Não responda a este e-mail. Se você responder, a mensagem chega a quem administra o site e é tratada só para atender ao seu pedido.'
   ].join('\n');
 const E2_ASSUNTO = 'Link para criar uma senha nova';
 const e2Corpo = (login: string): string =>

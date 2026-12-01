@@ -62,3 +62,28 @@ describe('ImagemJuri: imagem comum, servida com a sessão do site', () => {
     w.unmount();
   });
 });
+
+describe('ImagemJuri: espaço reservado pela proporção quando a dimensão existe', () => {
+  function montarCom(extras: { largura?: number; altura?: number }) {
+    return mount(ImagemJuri, {
+      props: { id: ID, legenda: 'Legenda fictícia da imagem', ...extras },
+      global: {
+        provide: { [CHAVE_SESSAO as unknown as symbol]: { conferirAoVoltar: vi.fn(async () => undefined) } as never }
+      }
+    });
+  }
+
+  it('põe width e height no img quando largura e altura vêm', () => {
+    const w = montarCom({ largura: 1754, altura: 1241 });
+    expect(w.get('img').attributes('width')).toBe('1754');
+    expect(w.get('img').attributes('height')).toBe('1241');
+    w.unmount();
+  });
+
+  it('sem largura e altura, o img sai sem width nem height, como antes', () => {
+    const w = montarCom({});
+    expect(w.get('img').attributes('width')).toBeUndefined();
+    expect(w.get('img').attributes('height')).toBeUndefined();
+    w.unmount();
+  });
+});

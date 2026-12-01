@@ -188,7 +188,7 @@ describe('clienteApi', () => {
       return { resultado, chamadas: f.chamadas };
     }
 
-    it.each(['enviado', 'falhou', 'sem-email'])(
+    it.each(['enviado', 'falhou', 'sem-email', 'reservado'])(
       'o resultado do envio (%s) chega junto com o convite',
       async (envio) => {
         const { resultado } = await agir({ convite, email: envio });

@@ -138,6 +138,21 @@ function publicarBordaVisivel(): void {
   document.documentElement.style.setProperty('--base-visivel-cabecalho', `${base}px`);
 }
 
+/**
+ * Só o fim da transição do próprio cabeçalho conta: o transitionend de um descendente (a onda, o
+ * progresso) chega com o cabeçalho ainda no meio do movimento e gravaria uma borda intermediária.
+ * A publicação vai para o frame seguinte, depois de o layout assentar.
+ */
+let quadroPendente: number | undefined;
+function aoTerminarTransicao(evento: Event): void {
+  if (evento.target !== raiz.value) return;
+  cancelAnimationFrame(quadroPendente ?? 0);
+  quadroPendente = requestAnimationFrame(() => {
+    quadroPendente = undefined;
+    publicarBordaVisivel();
+  });
+}
+
 watch(() => props.storeModoAdaptado.efetivo.value, publicarAlturaReservada, { flush: 'post' });
 
 onMounted(() => {
@@ -147,7 +162,7 @@ onMounted(() => {
   aoRolar();
   publicarAlturaReservada();
   // Fim da transição de recolher: o último scroll pode ter sido antes de a animação terminar.
-  raiz.value?.addEventListener('transitionend', publicarBordaVisivel);
+  raiz.value?.addEventListener('transitionend', aoTerminarTransicao);
   if (typeof window.ResizeObserver === 'function' && raiz.value) {
     const observador = new window.ResizeObserver(publicarAlturaReservada);
     observador.observe(raiz.value);
@@ -160,7 +175,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('scroll', aoRolar);
   window.removeEventListener('resize', publicarAlturaReservada);
   observadorDeTamanho?.disconnect();
-  raiz.value?.removeEventListener('transitionend', publicarBordaVisivel);
+  raiz.value?.removeEventListener('transitionend', aoTerminarTransicao);
+  cancelAnimationFrame(quadroPendente ?? 0);
   document.documentElement.style.removeProperty('--altura-cabecalho');
   document.documentElement.style.removeProperty('--base-visivel-cabecalho');
 });

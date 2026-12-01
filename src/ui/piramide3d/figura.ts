@@ -28,6 +28,7 @@ const BORDA_ESQ = 0.3; // onde a coluna esquerda encosta na área da pirâmide
 const BORDA_DIR = 0.66; // onde a coluna direita começa
 const TOLERANCIA_SAIDA_MS = 120; // o mouse pode sair da zona por este tempo sem fechar
 const IGNORAR_ROLAGEM_FOCO_MS = 150; // rolagem que o próprio foco provoca não fecha a fatia
+const DIFERENCA_ROLAGEM_PX = 1; // abaixo disso a posição é a da abertura (arredondamento de fração de pixel)
 const PRAZO_CONTEXTO_MS = 3000; // sem webglcontextrestored neste prazo, a figura desiste do 3D (PIR-T3b)
 const LIMITE_FALHAS_SEGUIDAS = 3; // falhas de quadro seguidas que devolvem a figura à versão plana (PIR-PLANA)
 const NS_SVG = 'http://www.w3.org/2000/svg';
@@ -145,6 +146,9 @@ class FiguraTresD implements FiguraMontada {
   private destruida = false;
   private saidaHoverTimer: ReturnType<typeof setTimeout> | 0 = 0;
   private ignorarRolagemAte = 0;
+  // Posição da página quando a fatia abriu: o evento scroll que chega depois de um hover feito na
+  // rolagem programática repete esta posição e não deve fechar a fatia.
+  private posicaoAbertura = { x: 0, y: 0 };
   private readonly observadorPosicao: IntersectionObserver | undefined;
   private removerEventos: (() => void) | null = null;
 
@@ -217,6 +221,10 @@ class FiguraTresD implements FiguraMontada {
           this.foco = chave;
           this.ignorarRolagemAte = performance.now() + IGNORAR_ROLAGEM_FOCO_MS;
           this.atualizarAtivo();
+          // O foco rola a página depois do próprio evento: a posição vale só no quadro seguinte.
+          requestAnimationFrame(() => {
+            if (!this.destruida && this.ativo !== null) this.guardarPosicaoAbertura();
+          });
         });
         b.addEventListener('blur', () => {
           if (this.foco === chave) this.foco = null;
@@ -289,6 +297,11 @@ class FiguraTresD implements FiguraMontada {
     };
     const aoRolar = (): void => {
       if (performance.now() < this.ignorarRolagemAte) return;
+      if (!this.posicaoMudouDaAbertura()) return;
+      this.fecharTudo();
+    };
+    const aoRolarPelaRoda = (): void => {
+      if (performance.now() < this.ignorarRolagemAte) return;
       this.fecharTudo();
     };
     const aoFicarOculto = (): void => {
@@ -301,7 +314,7 @@ class FiguraTresD implements FiguraMontada {
     document.addEventListener('keydown', aoTeclar);
     document.addEventListener('visibilitychange', aoFicarOculto);
     window.addEventListener('scroll', aoRolar, { passive: true });
-    window.addEventListener('wheel', aoRolar, { passive: true });
+    window.addEventListener('wheel', aoRolarPelaRoda, { passive: true });
     window.addEventListener('blur', aoPerderFoco);
     document.documentElement.addEventListener('mouseleave', aoSairJanela);
     this.removerEventos = () => {
@@ -311,7 +324,7 @@ class FiguraTresD implements FiguraMontada {
       document.removeEventListener('keydown', aoTeclar);
       document.removeEventListener('visibilitychange', aoFicarOculto);
       window.removeEventListener('scroll', aoRolar);
-      window.removeEventListener('wheel', aoRolar);
+      window.removeEventListener('wheel', aoRolarPelaRoda);
       window.removeEventListener('blur', aoPerderFoco);
       document.documentElement.removeEventListener('mouseleave', aoSairJanela);
       clearTimeout(this.saidaHoverTimer);
@@ -406,6 +419,7 @@ class FiguraTresD implements FiguraMontada {
     if (novo === this.ativo) return;
     const anterior = this.ativo;
     this.ativo = novo;
+    if (anterior === null && novo !== null) this.guardarPosicaoAbertura();
     this.cena.setAtivo(novo);
     this.dom.cenaEl.dataset.zoom = novo ? 'sim' : 'nao';
     const info = novo ? this.nomes.get(novo) : undefined;
@@ -418,6 +432,17 @@ class FiguraTresD implements FiguraMontada {
     }
     for (const it of this.itens) it.el.classList.toggle('pir-rotulo--ativo', it.chave === novo);
     this.pedirQuadro();
+  }
+
+  private guardarPosicaoAbertura(): void {
+    this.posicaoAbertura = { x: window.scrollX, y: window.scrollY };
+  }
+
+  private posicaoMudouDaAbertura(): boolean {
+    return (
+      Math.abs(window.scrollX - this.posicaoAbertura.x) >= DIFERENCA_ROLAGEM_PX ||
+      Math.abs(window.scrollY - this.posicaoAbertura.y) >= DIFERENCA_ROLAGEM_PX
+    );
   }
 
   // O texto da fatia vai para o leitor de tela (a fatia traz o texto pintado na textura).

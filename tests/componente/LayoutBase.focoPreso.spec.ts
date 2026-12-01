@@ -198,9 +198,7 @@ describe('LayoutBase, fecha ao cruzar 880 px', () => {
     mudarLargura(false);
     await nextTick();
 
-    const esperado = focaveis.find(
-      (el) => !el.classList.contains('layout-base__fechar-gaveta')
-    );
+    const esperado = focaveis.find((el) => !el.classList.contains('layout-base__fechar-gaveta'));
     expect(esperado).toBeDefined();
     expect(document.activeElement).toBe(esperado);
     wrapper.unmount();

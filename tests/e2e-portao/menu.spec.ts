@@ -121,9 +121,7 @@ test('abrir a gaveta a 360 px e redimensionar para 1280 px fecha a gaveta e solt
   await page.setViewportSize({ width: 1280, height: 800 });
 
   await expect(page.locator('.layout-base__sobreposicao')).toHaveCount(0);
-  await expect(page.locator('#gaveta-do-curriculo')).not.toHaveClass(
-    /layout-base__gaveta--aberta/
-  );
+  await expect(page.locator('#gaveta-do-curriculo')).not.toHaveClass(/layout-base__gaveta--aberta/);
   await expect(page.locator('.barra-topo__botao-gaveta')).toHaveAttribute('aria-expanded', 'false');
 
   await page.getByRole('button', { name: 'Sair' }).focus();

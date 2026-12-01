@@ -23,7 +23,7 @@ import AvisoLegal from '../componentes/AvisoLegal.vue';
 import QuadroProva from '../componentes/QuadroProva.vue';
 import BotaoHome from '../componentes/BotaoHome.vue';
 import { CHAVE_ALVO_QUADRO_APOS_TITULO } from '../componentes/alvoQuadroProva';
-import { useEsconderAoRolar } from '../composables/esconderAoRolar';
+import { CONSULTA_CELULAR, useEsconderAoRolar } from '../composables/esconderAoRolar';
 
 const props = withDefaults(
   defineProps<{
@@ -151,6 +151,34 @@ function fecharPorNavegacao(): void {
   document.getElementById('conteudo-principal')?.focus({ preventScroll: true });
 }
 
+/**
+ * Cruzar para largura de desktop com a gaveta aberta: ela vira barra lateral fixa na hora, sem deslize.
+ * Se o foco estava no botão Fechar menu (que some) ou se perdeu no body, vai ao primeiro focável da
+ * gaveta que não seja esse botão. Sem isso o véu e a armadilha de Tab continuariam ativos no desktop.
+ */
+function fecharPorLargura(): void {
+  gavetaAberta.value = false;
+  saindo.value = false;
+  window.clearTimeout(fimDoDeslize);
+  elementoAntesDeAbrir = null;
+  const ativo = document.activeElement;
+  if (
+    ativo === null ||
+    ativo === document.body ||
+    ativo.classList.contains('layout-base__fechar-gaveta')
+  ) {
+    elementosFocaveis()
+      .find((elemento) => !elemento.classList.contains('layout-base__fechar-gaveta'))
+      ?.focus();
+  }
+}
+
+let consultaGaveta: ReturnType<typeof window.matchMedia> | undefined;
+
+function aoMudarLarguraDaGaveta(evento: { readonly matches: boolean }): void {
+  if (!evento.matches && gavetaAberta.value) fecharPorLargura();
+}
+
 /** Link da página atual não troca de rota, então não muda caminhoAtual: o clique cobre esse caso. */
 function aoCliqueNaGaveta(evento: MouseEvent): void {
   if (evento.target instanceof window.Element && evento.target.closest('a[href]')) {
@@ -273,6 +301,10 @@ function aoReceberFoco(evento: FocusEvent): void {
 }
 
 onMounted(() => {
+  if (typeof window.matchMedia === 'function') {
+    consultaGaveta = window.matchMedia(CONSULTA_CELULAR);
+    consultaGaveta.addEventListener('change', aoMudarLarguraDaGaveta);
+  }
   document.addEventListener('focusin', aoReceberFoco);
   document.addEventListener('keydown', registrarTeclado, true);
   document.addEventListener('pointerdown', registrarPonteiro, true);
@@ -286,6 +318,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  consultaGaveta?.removeEventListener('change', aoMudarLarguraDaGaveta);
   document.removeEventListener('focusin', aoReceberFoco);
   document.removeEventListener('keydown', registrarTeclado, true);
   document.removeEventListener('pointerdown', registrarPonteiro, true);

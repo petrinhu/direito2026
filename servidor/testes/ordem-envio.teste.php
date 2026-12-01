@@ -44,7 +44,7 @@ function ordemLinhasSincronas(Ambiente $a): int
 
 teste('e-mail: D-1 convite: a resposta (303) é escrita e o término volta antes do aviso E4; com o E4 parado, a marca da resposta e a linha de término já existem e nenhum SMTP foi aberto', function (): void {
     emailB3Com([], function (Ambiente $a, array $falso): void {
-        $token = emailB3SemearConvite($a, 'ana', 'ana@example.com');
+        $token = emailB3SemearConvite($a, 'ana', 'ana@teste.drpetrus.top');
         $c = $a->cliente();
         $csrf = cvb2Campo(cvb2Casca($c)->corpo, 'csrf');
         igual(0, ordemLinhasSincronas($a), 'antes do pedido, nenhuma linha envio-sincrono');

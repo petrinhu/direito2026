@@ -85,7 +85,7 @@ teste('teto total: S1 "Esqueci a senha" recusado com o total cheio: mesma frase,
 teste('teto total: S2 criar pelo painel recusado com o total cheio: conta criada, "email": "teto", nada enviado', function (): void {
     emailB3Com([], function (Ambiente $a, array $falso): void {
         ttEncherTotalAmbiente($a, 100, time() - 10);
-        $r = emailB3Criar($a, 'ana', 'ana@example.com');
+        $r = emailB3Criar($a, 'ana', 'ana@teste.drpetrus.top');
         igual(200, $r->status, 'criar responde 200 mesmo sem envio');
         igual('teto', $r->json()['email'] ?? null, 'a resposta diz teto, e não falhou');
         igual(null, correioConversaFinal($falso, 1.0), 'nada chegou ao SMTP');
@@ -96,7 +96,7 @@ teste('teto total: S2 criar pelo painel recusado com o total cheio: conta criada
 
 teste('teto total: S3 redefinir pelo painel recusado com o total cheio: "email": "teto", nada enviado', function (): void {
     emailB3Com([], function (Ambiente $a, array $falso): void {
-        emailB3Semear($a, 'ana', 'ana@example.com');
+        emailB3Semear($a, 'ana', 'ana@teste.drpetrus.top');
         ttEncherTotalAmbiente($a, 100, time() - 10);
         $r = $a->entrar()->post('/api/usuarios.php', ['acao' => 'redefinir', 'usuario' => 'ana']);
         igual(200, $r->status, 'redefinir responde 200');
@@ -107,7 +107,7 @@ teste('teto total: S3 redefinir pelo painel recusado com o total cheio: "email":
 
 teste('teto total: S4 senha criada recusada com o total cheio: 303 sai, nenhuma conexão, linha envio-teto-total', function (): void {
     emailB3Com([], function (Ambiente $a, array $falso): void {
-        $token = emailB3SemearConvite($a, 'ana', 'ana@example.com');
+        $token = emailB3SemearConvite($a, 'ana', 'ana@teste.drpetrus.top');
         ttEncherTotalAmbiente($a, 100, time() - 10);
         $c = $a->cliente();
         $csrf = cvb2Campo(cvb2Casca($c)->corpo, 'csrf');
@@ -149,9 +149,9 @@ teste('teto total: S6 aviso A2 de bloqueio também recusado com o total cheio (d
 
 teste('teto total: S7 a soma cruza os caminhos: 99 envios de outros caminhos, o painel usa o 100º e o próximo, do Esqueci, é recusado', function (): void {
     emailB3Com([], function (Ambiente $a, array $falso): void {
-        emailB3Semear($a, 'ana', 'ana@example.com');
+        emailB3Semear($a, 'ana', 'ana@teste.drpetrus.top');
         ttEncherTotalAmbiente($a, 99, time() - 10);
-        $r1 = emailB3Criar($a, 'bia', 'bia@example.com');
+        $r1 = emailB3Criar($a, 'bia', 'bia@teste.drpetrus.top');
         igual('enviado', $r1->json()['email'] ?? null, 'o 100º envio do dia (painel) sai');
         correioConversaFinal($falso, 1.0); // espera a conexão do 100º terminar
         $conexoesAntes = count(glob($falso['conversa'] . '*') ?: []);
@@ -169,7 +169,7 @@ teste('teto total: S8 com o total cheio, o painel recusa; depois da janela de 24
     emailB3Com([], function (Ambiente $a, array $falso): void {
         // 100 envios, todos com mais de 24 h: o total já está livre.
         ttEncherTotalAmbiente($a, 100, time() - 86401);
-        $r = emailB3Criar($a, 'ana', 'ana@example.com');
+        $r = emailB3Criar($a, 'ana', 'ana@teste.drpetrus.top');
         igual('enviado', $r->json()['email'] ?? null, 'depois da janela, o envio volta a sair');
         verdadeiro(correioConversaFinal($falso) !== null, 'a conexão ao SMTP aconteceu');
     });

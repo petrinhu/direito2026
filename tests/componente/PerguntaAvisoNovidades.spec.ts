@@ -48,7 +48,9 @@ describe('PerguntaAvisoNovidades', () => {
   });
 
   it('não aparece quando a leitura falha (ex.: troca de senha pendente, 403)', async () => {
-    const w = montar(apiFalsa({ ler: vi.fn(async () => Promise.reject(new Error('troca-obrigatoria'))) }));
+    const w = montar(
+      apiFalsa({ ler: vi.fn(async () => Promise.reject(new Error('troca-obrigatoria'))) })
+    );
     await flushPromises();
     expect(w.find('input[type="checkbox"]').exists()).toBe(false);
   });
@@ -82,5 +84,15 @@ describe('PerguntaAvisoNovidades', () => {
     expect(w.find('input[type="checkbox"]').exists()).toBe(true);
     expect(w.get('[role="alert"]').text()).toContain(TEXTOS_AVISO_NOVIDADES.erro);
     expect(w.text()).toContain(TEXTOS_AVISO_NOVIDADES.tentarDeNovo);
+  });
+
+  it('quem já saiu pelo link (avisoNovidades false) não vê a pergunta e ela é marcada, sem religar', async () => {
+    const definir = vi.fn(async () => undefined);
+    const w = montar(
+      apiFalsa({ ler: async () => ({ avisoNovidades: false, perguntado: false }), definir })
+    );
+    await flushPromises();
+    expect(w.find('input[type="checkbox"]').exists()).toBe(false);
+    expect(definir).toHaveBeenCalledWith(false, { pergunta: true });
   });
 });

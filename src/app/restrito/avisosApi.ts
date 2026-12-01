@@ -18,7 +18,8 @@ export interface ClienteAvisosNovidades {
 }
 
 /** Chave para trocar o cliente em teste; sem ela, cada componente cria o seu. */
-export const CHAVE_AVISOS_NOVIDADES: InjectionKey<ClienteAvisosNovidades> = Symbol('avisos-novidades');
+export const CHAVE_AVISOS_NOVIDADES: InjectionKey<ClienteAvisosNovidades> =
+  Symbol('avisos-novidades');
 
 export function criarAvisosNovidadesApi(opcoes: OpcoesTransporte = {}): ClienteAvisosNovidades {
   const transporte = criarTransporte(opcoes);

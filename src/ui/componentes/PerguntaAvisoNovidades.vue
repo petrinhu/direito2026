@@ -9,7 +9,8 @@ import { TEXTOS_AVISO_NOVIDADES } from '@/ui/area-restrita/textosAvisoNovidades'
 
 // Pergunta única depois do login (EMN, opção B): aparece só se a conta ainda não foi perguntada.
 // A caixa vem marcada (opt-out): confirmar com ela marcada mantém o envio, desmarcada desliga.
-const api: ClienteAvisosNovidades = inject(CHAVE_AVISOS_NOVIDADES, null) ?? criarAvisosNovidadesApi();
+const api: ClienteAvisosNovidades =
+  inject(CHAVE_AVISOS_NOVIDADES, null) ?? criarAvisosNovidadesApi();
 
 const visivel = ref(false);
 const ligado = ref(true);
@@ -20,12 +21,16 @@ const caixa = ref<HTMLInputElement | null>(null);
 onMounted(async () => {
   try {
     const estado = await api.ler();
-    visivel.value = !estado.perguntado;
-    ligado.value = estado.avisoNovidades;
-    if (visivel.value) {
-      await nextTick();
-      caixa.value?.focus();
+    if (estado.perguntado) return;
+    if (!estado.avisoNovidades) {
+      // Quem já saiu pelo link não vê a pergunta: marca-a como respondida sem religar o aviso.
+      await api.definir(false, { pergunta: true });
+      return;
     }
+    ligado.value = true;
+    visivel.value = true;
+    await nextTick();
+    caixa.value?.focus();
   } catch {
     // Sem leitura (rede, ou troca de senha pendente): a pergunta não aparece agora.
     visivel.value = false;
@@ -52,6 +57,7 @@ async function confirmar(): Promise<void> {
     <h2 id="aviso-novidades-titulo" class="aviso-novidades__titulo">
       {{ TEXTOS_AVISO_NOVIDADES.tituloPergunta }}
     </h2>
+    <p class="aviso-novidades__texto">{{ TEXTOS_AVISO_NOVIDADES.explicacaoPergunta }}</p>
     <div class="aviso-novidades__linha">
       <input
         id="aviso-novidades-caixa"

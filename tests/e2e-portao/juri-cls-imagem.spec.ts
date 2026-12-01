@@ -32,14 +32,19 @@ async function instalarMedidorCls(page: Page): Promise<void> {
     const w = window as unknown as { __figura: number; __total: number };
     w.__figura = 0;
     w.__total = 0;
-    new PerformanceObserver((lista) => {
+    new globalThis.PerformanceObserver((lista) => {
       for (const entrada of lista.getEntries() as Array<
-        PerformanceEntry & { value: number; hadRecentInput: boolean; sources?: Array<{ node?: Node | null }> }
+        globalThis.PerformanceEntry & {
+          value: number;
+          hadRecentInput: boolean;
+          sources?: Array<{ node?: globalThis.Node | null }>;
+        }
       >) {
         if (entrada.hadRecentInput) continue;
         w.__total += entrada.value;
         const naFigura = (entrada.sources ?? []).some(
-          (fonte) => fonte.node instanceof Element && fonte.node.closest('.juri-imagem') !== null
+          (fonte) =>
+            fonte.node instanceof globalThis.Element && fonte.node.closest('.juri-imagem') !== null
         );
         if (naFigura) w.__figura += entrada.value;
       }
@@ -91,7 +96,9 @@ function registrar(rotulo: string, medidas: Medidas): void {
 
 test.describe('imagem da Júri: espaço reservado em celular', () => {
   test.use({ viewport: { width: 360, height: 800 } });
-  test('a altura não muda quando a imagem carrega, e o CLS da figura fica abaixo de 0,1', async ({ page }) => {
+  test('a altura não muda quando a imagem carrega, e o CLS da figura fica abaixo de 0,1', async ({
+    page
+  }) => {
     const medidas = await cenario(page);
     registrar('360x800', medidas);
     expect(medidas.alturaAntes).toBeGreaterThan(0);

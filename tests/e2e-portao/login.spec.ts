@@ -111,3 +111,26 @@ test('limite: a 6ª tentativa seguida na mesma conta responde 429 com a frase e 
     new RegExp(`^${FRASE_RECUSA} Aguarde \\d+ segundos\\.$`)
   );
 });
+
+test('troca: senha nova recusada pelo servidor marca o campo certo com aria-invalid e descrição', async ({
+  page
+}) => {
+  await page.goto('/');
+  await esperarEntrada(page);
+  await preencherEntrada(page, CONTA_TROCA);
+  await expect(page.getByText('Troca de senha obrigatória antes de continuar.')).toBeVisible();
+
+  // O minlength do navegador barraria a senha curta antes do envio: o teste o tira para chegar ao servidor.
+  const senhaNova = page.locator('#senhaNova');
+  await senhaNova.evaluate((el) => el.removeAttribute('minlength'));
+  await page.locator('#senhaAtual').fill(CONTA_TROCA.senha);
+  await senhaNova.fill('curta-demais-1');
+
+  const resposta = page.waitForResponse((r) => r.url().includes('/api/troca.php'));
+  await page.getByRole('button', { name: 'Trocar senha' }).click();
+  expect((await resposta).status()).toBe(400);
+
+  await expect(senhaNova).toHaveAttribute('aria-invalid', 'true');
+  await expect(senhaNova).toHaveAccessibleDescription(/pelo menos 15 caracteres/);
+  await expect(page.locator('#senhaAtual')).not.toHaveAttribute('aria-invalid', 'true');
+});

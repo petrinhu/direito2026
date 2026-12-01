@@ -1,0 +1,147 @@
+<?php
+declare(strict_types=1);
+
+if (!defined('D26_API')) {
+    http_response_code(404);
+    exit;
+}
+
+/**
+ * Aviso de novidades (EMN-F1): preferência por conta, chave geral e token de descadastro.
+ *
+ * Invariantes:
+ * - O token é DERIVADO: `uid.HMAC-SHA256(chave, uid)`, com a chave em PRIV/novidades.chave. Não é guardado
+ *   na conta, por isso nunca sai em d26_conta_publica nem na listagem. Estável entre envios.
+ * - Girar a chave invalida todo token já emitido (falha fechada para os links entregues).
+ * - A chave nasce SÓ se ausente, sob trava, com modo 600 desde a criação. Arquivo corrompido é
+ *   D26Indisponivel, nunca regenerado (regenerar mataria os links já entregues).
+ * - Chave geral ausente, corrompida ou com valor que não seja `true` vale DESLIGADA (falha fechada para o envio).
+ *
+ * Depende de contas.php (d26_contas_mutar) e de armazenamento.php (d26_ler_json, d26_travar, d26_escrever_atomico).
+ */
+
+/** Caminho da chave do token dentro do privado. */
+function d26_novidades_chave_arquivo(string $priv): string
+{
+    return $priv . '/novidades.chave';
+}
+
+/** Lê a chave de um arquivo existente. Formato estrito: 64 hex, sem quebra de linha. Fora disso, D26Indisponivel. */
+function d26_novidades_chave_lida(string $arquivo): string
+{
+    $texto = @file_get_contents($arquivo);
+    if ($texto === false || preg_match('/^[0-9a-f]{64}$/D', $texto) !== 1) {
+        throw new D26Indisponivel('chave do aviso de novidades ausente ou malformada');
+    }
+    return $texto;
+}
+
+/**
+ * Grava a chave com modo 600 desde a criação: a umask 0077 vale só durante a escrita,
+ * então o temporário nunca existe com permissão mais aberta.
+ */
+function d26_novidades_chave_gravar(string $arquivo, string $chave): void
+{
+    $antiga = umask(0077);
+    try {
+        d26_escrever_atomico($arquivo, $chave);
+    } finally {
+        umask($antiga);
+    }
+}
+
+/**
+ * Chave do token. Cria SÓ se ausente (sob trava, com releitura dentro dela); existente, confere o formato.
+ */
+function d26_novidades_chave(string $priv): string
+{
+    $arquivo = d26_novidades_chave_arquivo($priv);
+    if (is_file($arquivo)) {
+        return d26_novidades_chave_lida($arquivo);
+    }
+    $trava = d26_travar($arquivo);
+    try {
+        if (is_file($arquivo)) {
+            return d26_novidades_chave_lida($arquivo);
+        }
+        $chave = bin2hex(random_bytes(32));
+        d26_novidades_chave_gravar($arquivo, $chave);
+        return $chave;
+    } finally {
+        d26_destravar($trava);
+    }
+}
+
+/** Gira a chave: todo token emitido até aqui deixa de valer. Devolve a chave nova. */
+function d26_novidades_girar_chave(string $priv): string
+{
+    $arquivo = d26_novidades_chave_arquivo($priv);
+    $trava = d26_travar($arquivo);
+    try {
+        $chave = bin2hex(random_bytes(32));
+        d26_novidades_chave_gravar($arquivo, $chave);
+        return $chave;
+    } finally {
+        d26_destravar($trava);
+    }
+}
+
+function d26_novidades_mac(string $priv, string $uid): string
+{
+    return hash_hmac('sha256', $uid, d26_novidades_chave($priv));
+}
+
+/**
+ * Token de descadastro da conta: `uid.mac`. Null se a conta não tem uid no formato (sem uid não há o que derivar).
+ *
+ * @param array<string, mixed> $conta
+ */
+function d26_novidades_token(string $priv, array $conta): ?string
+{
+    $uid = $conta['uid'] ?? null;
+    if (!is_string($uid) || preg_match('/^[0-9a-f]{32}$/D', $uid) !== 1) {
+        return null;
+    }
+    return $uid . '.' . d26_novidades_mac($priv, $uid);
+}
+
+/**
+ * Confere que o token pertence a esse uid: formato estrito (sem espaço, quebra de linha ou maiúscula),
+ * uid do token igual ao informado e MAC igual, em tempo constante.
+ */
+function d26_novidades_token_confere(string $priv, string $uid, mixed $token): bool
+{
+    if (!is_string($token) || preg_match('/^([0-9a-f]{32})\.([0-9a-f]{64})$/D', $token, $partes) !== 1) {
+        return false;
+    }
+    if (preg_match('/^[0-9a-f]{32}$/D', $uid) !== 1 || !hash_equals($uid, $partes[1])) {
+        return false;
+    }
+    return hash_equals(d26_novidades_mac($priv, $uid), $partes[2]);
+}
+
+/**
+ * Chave geral do envio: PRIV/avisos-novidades.json, formato `{"ligado": true}`. Ausente, corrompido ou
+ * com qualquer valor que não seja `true` vale desligada: o envio para, nunca dispara por engano.
+ */
+function d26_novidades_geral_ligada(string $priv): bool
+{
+    try {
+        $dados = d26_ler_json($priv . '/avisos-novidades.json', ['ligado' => false]);
+    } catch (D26Indisponivel) {
+        return false;
+    }
+    return ($dados['ligado'] ?? null) === true;
+}
+
+/**
+ * Preferência da conta, sob a trava do usuarios.json. Grava só o campo avisoNovidades da conta indicada.
+ * Devolve 'ok' ou 'nao-encontrado'.
+ */
+function d26_novidades_preferencia(string $priv, string $login, bool $ligado): string
+{
+    return d26_contas_mutar($priv, $login, static function (array &$conta) use ($ligado): string {
+        $conta['avisoNovidades'] = $ligado;
+        return 'ok';
+    });
+}

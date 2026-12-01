@@ -29,7 +29,12 @@ teste('usuarios.php: admin lista sem NUNCA expor o hash', function (): void {
     // 'envioFalhouEm' entra pela EM-F1-ENVIOFALHOU (o texto gravado da falha de envio do e-mail, ou null).
     // 'usoSimultaneo' e 'bloqueadaEm' entram pelo BL-B1 (só o contador e o instante do bloqueio, nunca os marcadores).
     // 'conectado' entra pela ADM-F3 (presença: sessão aberta, sem IP nem id de sessão).
-    igual(['usuario', 'admin', 'ativo', 'deveTrocarSenha', 'criadoEm', 'ultimoLogin', 'aparelhos', 'convite', 'conviteExpiraEm', 'email', 'envioFalhouEm', 'usoSimultaneo', 'bloqueadaEm', 'conectado'], array_keys($lista[0]), 'campos exatos');
+    // 'avisoNovidades' entra pela EMN-F1 (o booleano da preferência; avisoPerguntadoEm não sai).
+    igual(['usuario', 'admin', 'ativo', 'deveTrocarSenha', 'avisoNovidades', 'criadoEm', 'ultimoLogin', 'aparelhos', 'convite', 'conviteExpiraEm', 'email', 'envioFalhouEm', 'usoSimultaneo', 'bloqueadaEm', 'conectado'], array_keys($lista[0]), 'campos exatos');
+    // O token de descadastro (EMN-F1) é derivado e nunca vai à resposta: nem o da conta listada.
+    require_once RAIZ_REPO . '/public/api/nucleo/novidades.php';
+    $contaComum = array_values(array_filter($a->lerUsuarios()['usuarios'], static fn (array $u): bool => $u['usuario'] === 'comum1'))[0];
+    naoContem(d26_novidades_token($a->priv, $contaComum), $r->corpo, 'o token de descadastro nunca sai na listagem');
 });
 
 teste('admin cria usuário sem senha: nasce com troca obrigatória, sem admin, e a API não devolve senha (R9)', function (): void {

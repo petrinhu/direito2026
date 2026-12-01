@@ -103,14 +103,17 @@ async function aproximar(page: Page, id: string): Promise<void> {
 }
 
 /**
- * Traz o elemento para o meio da janela e confere que ele cabe e que nada fixo da página o cobre.
- * Espera também a rolagem chegar ao evento `scroll` da página: a posição muda já no scrollIntoView, mas
- * o evento é entregue depois (sob carga, até dezenas de quadros). Um hover que caia antes dele ativa a
- * fatia e o evento a fecha (PIR-H7-INSTAVEL). A espera é por estado: a última posição que a página
- * reportou no evento tem de ser a posição atual; se a figura já estava no lugar, não há evento e vale.
+ * Traz o elemento para o meio da faixa livre e confere que ele fica inteiro nela e que nada fixo da
+ * página o cobre. A faixa livre vai do cabeçalho fixo (--altura-cabecalho, publicado pelo BarraTopo;
+ * 0 quando o cabeçalho não é fixo) até innerHeight. No 3D, a rolagem é o scrollIntoView ao centro; na
+ * plana, uma rolagem só põe o centro da união das caixas dos <text> no centro da faixa. Depois vêm a
+ * rolagem chegar ao evento scroll da página (a última posição reportada tem de ser a atual), a barra
+ * terminar a transição (getAnimations zerado) e a guarda de que --altura-cabecalho bate com o cabeçalho.
+ * Só então a faixa é conferida. Tudo por estado, sem espera fixa.
  */
 async function centralizar(page: Page, seletor: string): Promise<void> {
   const alvo = page.locator(seletor);
+  const plana = seletor.includes('figura-piramide__plana svg');
   await page.evaluate(() => {
     const w = window as unknown as { posicaoReportada?: number };
     if (w.posicaoReportada === undefined) {
@@ -124,7 +127,25 @@ async function centralizar(page: Page, seletor: string): Promise<void> {
       );
     }
   });
-  await alvo.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  if (plana) {
+    await page.evaluate((sel) => {
+      const svg = document.querySelector(sel) as SVGSVGElement;
+      const caixas = [...svg.querySelectorAll('text')].map((t) => t.getBoundingClientRect());
+      const cab = document.querySelector('header.barra-topo') as HTMLElement;
+      const topo =
+        getComputedStyle(cab).position === 'fixed'
+          ? parseFloat(
+              getComputedStyle(document.documentElement).getPropertyValue('--altura-cabecalho')
+            )
+          : 0;
+      const cima = Math.min(...caixas.map((b) => b.top));
+      const baixo = Math.max(...caixas.map((b) => b.bottom));
+      const delta = (cima + baixo) / 2 - (topo + innerHeight) / 2;
+      window.scrollTo({ top: window.scrollY + delta, behavior: 'auto' });
+    }, seletor);
+  } else {
+    await alvo.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  }
   await expect
     .poll(
       () =>
@@ -138,22 +159,103 @@ async function centralizar(page: Page, seletor: string): Promise<void> {
   await expect
     .poll(
       () =>
-        alvo.evaluate((el) => {
-          const r = el.getBoundingClientRect();
-          const cabe =
-            r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
-          const pontos = [
-            [0.5, 0.5],
-            [0.25, 0.1],
-            [0.75, 0.9]
-          ] as const;
-          const livre = pontos.every(([fx, fy]) => {
-            const topo = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy);
-            return topo !== null && el.contains(topo);
-          });
-          return cabe && livre ? 'livre' : `cabe=${cabe} livre=${livre}`;
+        page.evaluate(() => {
+          const cab = document.querySelector('header.barra-topo');
+          return cab ? cab.getAnimations().length : -1;
         }),
-      { message: `algo fixo da página cobre ${seletor}, ou ele não cabe na janela` }
+      { message: 'a barra do topo ainda está em transição (ou não existe)' }
+    )
+    .toBe(0);
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const cab = document.querySelector('header.barra-topo') as HTMLElement | null;
+          if (!cab) return 'sem cabeçalho';
+          const v = parseFloat(
+            getComputedStyle(document.documentElement).getPropertyValue('--altura-cabecalho')
+          );
+          if (getComputedStyle(cab).position === 'fixed') {
+            return Math.abs(v - cab.offsetHeight) <= 1
+              ? 'ok'
+              : `defeito de produto: --altura-cabecalho=${v} e offsetHeight=${cab.offsetHeight}`;
+          }
+          return v === 0
+            ? 'ok'
+            : `defeito de produto: cabeçalho fora do fluxo fixo com --altura-cabecalho=${v}`;
+        }),
+      { message: 'a altura reservada do cabeçalho não bate com o cabeçalho real' }
+    )
+    .toBe('ok');
+  await expect
+    .poll(
+      () =>
+        alvo.evaluate((el) => {
+          const cab = document.querySelector('header.barra-topo') as HTMLElement | null;
+          if (!cab) return 'sem cabeçalho';
+          const topo =
+            getComputedStyle(cab).position === 'fixed'
+              ? parseFloat(
+                  getComputedStyle(document.documentElement).getPropertyValue('--altura-cabecalho')
+                )
+              : 0;
+          const base = innerHeight;
+          const r = el.getBoundingClientRect();
+          const falhas: string[] = [];
+          if (!(r.top >= 0 && r.bottom <= base && r.left >= 0 && r.right <= innerWidth)) {
+            falhas.push('caixa fora da janela');
+          }
+          if (r.height <= base - topo && !(r.top >= topo && r.bottom <= base)) {
+            falhas.push('caixa que cabe na faixa ficou fora dela');
+          }
+          const fig = el.closest('figure');
+          const exigidos: { nome: string; caixa: DOMRect | null; centro: boolean }[] = [];
+          const rotulos = fig ? [...fig.querySelectorAll('.pir-rotulo')] : [];
+          if (rotulos.length > 0) {
+            for (const rot of rotulos) {
+              exigidos.push({
+                nome: (rot.textContent ?? '').trim().slice(0, 20),
+                caixa: rot.getBoundingClientRect(),
+                centro: false
+              });
+            }
+            const cena = fig?.querySelector('.pir-cena');
+            if (cena)
+              exigidos.push({
+                nome: 'pir-cena',
+                caixa: cena.getBoundingClientRect(),
+                centro: true
+              });
+            else falhas.push('sem .pir-cena no 3D');
+          } else {
+            const textos = [...el.querySelectorAll('text')];
+            if (textos.length === 0) falhas.push('nenhum <text> exigido na plana');
+            for (const t of textos) {
+              exigidos.push({
+                nome: (t.textContent ?? '').trim().slice(0, 20),
+                caixa: t.getBoundingClientRect(),
+                centro: false
+              });
+            }
+          }
+          for (const ex of exigidos) {
+            const c = ex.caixa;
+            if (!c || c.width === 0 || c.height === 0) {
+              falhas.push(`sem caixa: ${ex.nome}`);
+              continue;
+            }
+            const dentro = ex.centro
+              ? (c.top + c.bottom) / 2 >= topo && (c.top + c.bottom) / 2 <= base
+              : c.top >= topo && c.bottom <= base;
+            if (!dentro) falhas.push(`fora da faixa: ${ex.nome}`);
+            const x = (c.left + c.right) / 2;
+            const y = (c.top + c.bottom) / 2;
+            const t = document.elementFromPoint(x, y);
+            if (t === null || !el.contains(t)) falhas.push(`coberto: ${ex.nome}`);
+          }
+          return falhas.length === 0 ? 'livre' : falhas.slice(0, 3).join('; ');
+        }),
+      { message: `algo fixo cobre ${seletor}, ou ele não cabe na faixa livre` }
     )
     .toBe('livre');
 }
@@ -469,6 +571,71 @@ test.describe('a 1280 px, com WebGL: a figura entra em 3D', () => {
     await expect(som).toHaveText(inicial === 'Som ligado' ? 'Som desligado' : 'Som ligado');
     expect(escuta.bloqueios, 'bloqueios de CSP no som').toEqual([]);
     expect(escuta.errosDePagina, 'erros de página no som').toEqual([]);
+  });
+
+  test('Tab até "Testar som" traz o botão inteiro para baixo do cabeçalho fixo (PIR-CENTRALIZAR-BARRA)', async ({
+    page
+  }) => {
+    await abrirUnidade(page, 'bloco-13');
+    await expect(page.locator('#figura-piramide-kelsen')).toHaveAttribute('data-3d', 'on');
+    await centralizar(page, '#figura-piramide-kelsen .figura-piramide3d');
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    let chegou = false;
+    for (let i = 0; i < 300 && !chegou; i++) {
+      await page.keyboard.press('Tab');
+      chegou = await page.evaluate(() => {
+        const a = document.activeElement;
+        return (
+          a instanceof HTMLButtonElement &&
+          a.textContent?.trim() === 'Testar som' &&
+          a.closest('#figura-piramide-kelsen') !== null
+        );
+      });
+    }
+    expect(chegou, 'o Tab chegou ao botão "Testar som" da Figura 1').toBe(true);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const w = window as unknown as { posicaoReportada?: number };
+          return window.scrollY === w.posicaoReportada;
+        })
+      )
+      .toBe(true);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.querySelector('header.barra-topo')?.getAnimations().length ?? -1
+        )
+      )
+      .toBe(0);
+    const medidas = await page.evaluate(() => {
+      const botao = document.activeElement as HTMLElement;
+      const b = botao.getBoundingClientRect();
+      const cab = document.querySelector('header.barra-topo') as HTMLElement;
+      const limite = Math.max(0, cab.getBoundingClientRect().bottom);
+      const centro = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
+      return {
+        barra: cab.classList.contains('barra-topo--oculta') ? 'recolhida' : 'visivel',
+        limite,
+        topo: b.top,
+        base: b.bottom,
+        altura: innerHeight,
+        noBotao: centro !== null && botao.contains(centro),
+        cobertoPor: centro
+          ? `${centro.tagName}.${String(centro.getAttribute('class') ?? '').slice(0, 40)}`
+          : 'nada'
+      };
+    });
+    test.info().annotations.push({
+      type: 'c5-barra',
+      description: `barra ${medidas.barra}, limite ${medidas.limite}, botão de ${medidas.topo} a ${medidas.base}`
+    });
+    expect(
+      medidas.topo,
+      `botão "Testar som" sob o cabeçalho (barra ${medidas.barra})`
+    ).toBeGreaterThanOrEqual(medidas.limite - 1);
+    expect(medidas.base, 'botão "Testar som" passa da janela').toBeLessThanOrEqual(medidas.altura);
+    expect(medidas.noBotao, `centro do botão coberto por ${medidas.cobertoPor}`).toBe(true);
   });
 
   test('rolar com a roda do mouse durante a volta tira o canvas da janela (PIR-H7)', async ({

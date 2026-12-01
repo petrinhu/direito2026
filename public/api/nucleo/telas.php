@@ -310,3 +310,33 @@ function d26_tela_convite_casca(string $csrf, string $nonce): string
     $script = '<script nonce="' . $nonce . '" src="/convite.js?v=' . d26_tela_versao_js() . '" defer></script>';
     return d26_tela_documento('Criar senha', $corpo, true, $script);
 }
+
+/**
+ * Textos provisórios da porta de descadastro do aviso de novidades (EMN-F2). Ficam só aqui: quando o
+ * texto final da EMN-F0 for ratificado, troca-se a constante, e nada mais muda.
+ */
+const D26_NOVIDADES_TITULO = 'Avisos de novidades';
+const D26_NOVIDADES_PEDIDO = 'Quer deixar de receber os avisos de novidades do Caderno de Direito por e-mail? Você pode ligá-los de novo pela sua conta.';
+const D26_NOVIDADES_BOTAO = 'Não receber mais estes avisos';
+const D26_NOVIDADES_FEITO = 'Pronto. Você não vai mais receber os avisos de novidades por e-mail.';
+const D26_NOVIDADES_INVALIDO = 'Este link não é válido.';
+
+/**
+ * Tela do pedido de descadastro (GET): um formulário de POST para a própria URL, que já leva uid e token na
+ * query. Sem script: quem não tem JavaScript também desliga. $acao é a URL do formulário, já escapada aqui.
+ */
+function d26_tela_novidades_parar(string $acao): string
+{
+    return d26_tela_documento(D26_NOVIDADES_TITULO, '<h1>' . d26_tela_e(D26_NOVIDADES_TITULO) . '</h1>'
+        . '<p>' . d26_tela_e(D26_NOVIDADES_PEDIDO) . '</p>'
+        . '<form method="post" action="' . d26_tela_e($acao) . '">'
+        . '<button type="submit">' . d26_tela_e(D26_NOVIDADES_BOTAO) . '</button>'
+        . '</form>', true);
+}
+
+/** Tela de resposta curta do descadastro: confirmação, link inválido ou limite. Mesma forma em todos. */
+function d26_tela_novidades_mensagem(string $texto): string
+{
+    return d26_tela_documento(D26_NOVIDADES_TITULO, '<h1>' . d26_tela_e(D26_NOVIDADES_TITULO) . '</h1>'
+        . '<p role="status">' . d26_tela_e($texto) . '</p>', true);
+}

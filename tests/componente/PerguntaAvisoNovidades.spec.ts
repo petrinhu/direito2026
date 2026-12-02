@@ -32,13 +32,23 @@ function montar(api: ClienteAvisosNovidades): VueWrapper {
 }
 
 describe('PerguntaAvisoNovidades', () => {
-  it('aparece no primeiro login, com a caixa já marcada e o foco inicial nela', async () => {
+  it('aparece no primeiro login, com a caixa já marcada', async () => {
     const w = montar(apiFalsa());
     await flushPromises();
     const caixa = w.get('input[type="checkbox"]').element as HTMLInputElement;
     expect(caixa.checked).toBe(true);
     expect(w.text()).toContain(TEXTOS_AVISO_NOVIDADES.rotuloPergunta);
-    expect(document.activeElement).toBe(caixa);
+  });
+
+  it('não rouba o foco ao montar: o foco continua onde estava', async () => {
+    const outro = document.createElement('button');
+    document.body.appendChild(outro);
+    outro.focus();
+    const w = montar(apiFalsa());
+    await flushPromises();
+    expect(w.find('input[type="checkbox"]').exists()).toBe(true);
+    expect(document.activeElement).toBe(outro);
+    outro.remove();
   });
 
   it('é um bloco comum da página, não um diálogo: nada de role dialog nem aria-modal', async () => {

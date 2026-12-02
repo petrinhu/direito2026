@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject, nextTick, onMounted, ref } from 'vue';
+import { inject, onMounted, ref } from 'vue';
 import {
   CHAVE_AVISOS_NOVIDADES,
   criarAvisosNovidadesApi,
@@ -16,7 +16,6 @@ const visivel = ref(false);
 const ligado = ref(true);
 const ocupado = ref(false);
 const falhou = ref(false);
-const caixa = ref<HTMLInputElement | null>(null);
 
 onMounted(async () => {
   try {
@@ -29,8 +28,6 @@ onMounted(async () => {
     }
     ligado.value = true;
     visivel.value = true;
-    await nextTick();
-    caixa.value?.focus();
   } catch {
     // Sem leitura (rede, ou troca de senha pendente): a pergunta não aparece agora.
     visivel.value = false;
@@ -63,7 +60,6 @@ async function confirmar(): Promise<void> {
     <div class="aviso-novidades__linha">
       <input
         id="aviso-novidades-caixa"
-        ref="caixa"
         v-model="ligado"
         type="checkbox"
         class="aviso-novidades__caixa"

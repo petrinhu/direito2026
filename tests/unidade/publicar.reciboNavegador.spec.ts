@@ -219,7 +219,7 @@ describe('dispensa do líder de uso único (CADERNO_DISPENSA_RECIBO_LIDER, 01/12
   ): { status: number | null; saida: string } {
     escrever('public/api/convite.php', '<?php // v2');
     commit('mudança na API sem recibo');
-    const ambiente: NodeJS.ProcessEnv = { ...process.env, RECIBO_PASTA: pasta };
+    const ambiente: Record<string, string | undefined> = { ...process.env, RECIBO_PASTA: pasta };
     delete ambiente.CADERNO_DISPENSA_RECIBO_LIDER;
     if (dispensa !== undefined) ambiente.CADERNO_DISPENSA_RECIBO_LIDER = dispensa;
     const r = spawnSync(
@@ -243,7 +243,9 @@ describe('dispensa do líder de uso único (CADERNO_DISPENSA_RECIBO_LIDER, 01/12
   }
 
   it('dispensa com a versão certa: passa sem recibo e diz que foi dispensado', () => {
-    expect(corpoDaFuncao(), 'conferir_recibo_navegador precisa existir em publicar.sh').not.toBe('');
+    expect(corpoDaFuncao(), 'conferir_recibo_navegador precisa existir em publicar.sh').not.toBe(
+      ''
+    );
     const r = chamarComDispensa('1.18.41.44', '1.18.41.44');
     expect(r.status, r.saida).toBe(0);
     expect(r.saida).toContain('recibo DISPENSADO pelo líder para v1.18.41.44');

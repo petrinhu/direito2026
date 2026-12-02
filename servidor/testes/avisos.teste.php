@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 // EMN-F4: a conta lê e altera só a PRÓPRIA preferência de aviso de novidades (endpoint com sessão e CSRF).
 
+require_once __DIR__ . '/apoio/nucleo.php';
+require_once RAIZ_REPO . '/public/api/nucleo/novidades.php';
+
 teste('EMN-F4 avisos: sem sessão, GET e POST dão 401', function (): void {
     $a = Ambiente::novo();
     $a->semearUsuario('ana', 'SenhaAna12345', false, false);
@@ -100,3 +103,33 @@ teste('EMN-F4 avisos: com troca de senha obrigatória pendente, recusa com 403 t
     igual(403, $r->status);
     igual('troca-obrigatoria', $r->json()['erro']);
 });
+
+teste('EMN-F4 avisos: pergunta com ligado:true não religa quem já saiu pelo link (I2)', function (): void {
+    $a = Ambiente::novo();
+    $a->semearUsuario('ana', 'SenhaAna12345', false, false);
+    d26_novidades_chave_criar($a->priv);
+    $c = $a->entrar('ana', 'SenhaAna12345');
+    $ana = avConta($a, 'ana');
+    // A pergunta fica aberta na tela; a conta sai pelo link de descadastro antes de confirmar.
+    $token = (string) d26_novidades_token($a->priv, $ana);
+    $saida = $a->cliente()->post('/api/novidades-parar.php?' . http_build_query(['uid' => $ana['uid'], 'token' => $token]), '', ['Sec-Fetch-Mode' => 'navigate']);
+    igual(200, $saida->status, 'a conta saiu pelo link');
+    // Depois, o "confirmar" da pergunta chega com a caixa marcada (ligado:true) e a marca da pergunta.
+    $r = $c->post('/api/avisos.php', ['ligado' => true, 'pergunta' => true]);
+    igual(200, $r->status, 'a pergunta responde 200');
+    igual(false, $r->json()['avisoNovidades'], 'a resposta diz que continua desligado');
+    $depois = avConta($a, 'ana');
+    igual(false, $depois['avisoNovidades'], 'a preferência continua false');
+    verdadeiro(is_string($depois['avisoPerguntadoEm'] ?? null), 'a pergunta foi marcada');
+});
+
+/** Conta crua do usuarios.json pelo login. @return array<string, mixed> */
+function avConta(Ambiente $a, string $login): array
+{
+    foreach ($a->lerUsuarios()['usuarios'] as $u) {
+        if ($u['usuario'] === $login) {
+            return $u;
+        }
+    }
+    throw new RuntimeException("conta $login ausente no teste");
+}

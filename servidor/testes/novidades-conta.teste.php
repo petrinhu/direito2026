@@ -22,6 +22,7 @@ function novidadesDoisUsuarios(): array
     mkdir($priv, 0700, true);
     igual('ok', d26_contas_criar($priv, 'ana', 'hash-a', false));
     igual('ok', d26_contas_criar($priv, 'bia', 'hash-b', false));
+    d26_novidades_chave_criar($priv);
     [$ana, $bia] = d26_contas_listar($priv);
     return [$priv, $ana, $bia];
 }
@@ -74,7 +75,7 @@ teste('EMN-F1 novidades: conta sem uid não gera token', function (): void {
 
 teste('EMN-F1 novidades: girar a chave invalida todos os tokens já enviados', function (): void {
     [$priv, $ana] = novidadesDoisUsuarios();
-    $antiga = d26_novidades_chave($priv);
+    $antiga = d26_novidades_chave_criar($priv);
     $t1 = d26_novidades_token($priv, $ana);
     verdadeiro(d26_novidades_token_confere($priv, $ana['uid'], $t1), 'antes de girar, o token vale');
     $nova = d26_novidades_girar_chave($priv);
@@ -97,11 +98,31 @@ teste('EMN-F1 novidades: o token nunca aparece na listagem da conta nem no arqui
 teste('EMN-F1 novidades: o arquivo da chave nasce com modo 600 e é criado só uma vez', function (): void {
     $priv = dirTemporario() . '/privado';
     mkdir($priv, 0700, true);
-    $k = d26_novidades_chave($priv);
+    $k = d26_novidades_chave_criar($priv);
     clearstatcache();
     igual(0600, fileperms($priv . '/novidades.chave') & 0777, 'a chave nasce com modo 600');
-    igual($k, d26_novidades_chave($priv), 'a segunda leitura devolve a mesma chave, sem regerar');
+    igual($k, d26_novidades_chave($priv), 'a leitura devolve a mesma chave, sem regerar');
     verdadeiro(preg_match('/^[0-9a-f]{64}$/D', $k) === 1, 'a chave tem 64 hex');
+}, false);
+
+teste('EMN-F1 novidades: ler a chave nunca a cria: ausente é D26Indisponivel e o arquivo não nasce (I1)', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    try {
+        d26_novidades_chave($priv);
+        falhar('chave ausente devia lançar D26Indisponivel na leitura');
+    } catch (D26Indisponivel) {
+        // esperado
+    }
+    verdadeiro(!is_file($priv . '/novidades.chave'), 'a leitura não criou a chave');
+}, false);
+
+teste('EMN-F1 novidades: a criação explícita cria uma vez e é idempotente (I1)', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $k = d26_novidades_chave_criar($priv);
+    igual($k, d26_novidades_chave_criar($priv), 'criar de novo devolve a mesma chave');
+    igual($k, d26_novidades_chave($priv), 'a leitura devolve a chave criada');
 }, false);
 
 teste('EMN-F1 novidades: chave corrompida é D26Indisponivel e nunca é regenerada', function (): void {

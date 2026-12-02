@@ -359,13 +359,13 @@ function d26_avisar_enviar(array $o): array
         $res['parou'] = 'registro-podado';
         return $res;
     }
-    // I-3 (K1=2): a chave do token só nasce no 1º envio. Sem a chave, mas com rastro de envio anterior (ultimo.json,
+    // I-3 (K1, opção 1, líder em 02/12): a chave do token é criada num passo do rito, antes do backup. Sem a chave, mas com rastro de envio anterior (ultimo.json,
     // registro ou contagens), recusa e não cria: uma chave nova daria 400 em todo link já entregue (art. 18, § 2º).
     if (!is_file(d26_novidades_chave_arquivo($o['priv'])) && d26_avisar_ha_envio_anterior($o['priv'])) {
         $res['parou'] = 'chave-ausente';
         return $res;
     }
-    // I1: o endpoint público só LÊ a chave. Quem a cria antes do 1º envio é este CLI, explicitamente.
+    // I1: o endpoint público só LÊ a chave. Ela vem do passo do rito; este CLI a cria só se ela faltar, sem rastro de envio anterior.
     d26_novidades_chave_criar($o['priv']);
     // SEG2/B-1: a trava é por VERSÃO. Invariante: só um processo grava o registro desta versão por vez; dois hashes da
     // mesma versão (H1 e H2) nunca rodam juntos, senão duplicariam. Outro processo da versão recusa, sem esperar.

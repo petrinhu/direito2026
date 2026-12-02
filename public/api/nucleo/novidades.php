@@ -164,7 +164,7 @@ function d26_novidades_preferencia(string $priv, string $login, bool $ligado, st
 const D26_DESCADASTROS_REGISTRO = 'novidades-descadastros.jsonl';
 
 /**
- * Prazo das cópias de segurança (7 dias, privacidade-texto.php:40). Uma linha "excluida" do registro sai depois dele (I-4):
+ * Prazo das cópias de segurança (7 dias, privacidade-texto.php:53). Uma linha "excluida" do registro sai depois dele (I-4):
  * a reaplicação só precisa dela enquanto a cópia restaurada pode ser tão antiga quanto o prazo. Decisão própria, separada
  * do prazo de envios (D7). Decidido pelo líder em 02/12 (I-4), registrado em docs/publicacao.md, R-USU.
  */
@@ -444,7 +444,7 @@ const D26_NOVIDADES_REGISTRO_S = 7 * 86400;
 const D26_NOVIDADES_DIRETORIO = 'envios-novidades';
 const D26_NOVIDADES_ULTIMO = 'ultimo.json';
 
-/** Registro de envios de um corpo (hash): codigos (derivados do uid) e fim (instante, ou null em curso). */
+/** Registro de envios de uma versão (B-1, nome de d26_avisar_nome_registro): versao, codigos, toque e fim (null em curso). */
 function d26_novidades_registro_ler(string $dir, string $hash): array
 {
     $arquivo = $dir . '/' . $hash . '.json';
@@ -453,7 +453,7 @@ function d26_novidades_registro_ler(string $dir, string $hash): array
     return $dados;
 }
 
-/** Apaga, só dentro de $dir, os registros que a poda não mantém (fim há mais de 7 dias). Corrompido fica. */
+/** Apaga, só dentro de $dir, o que d26_novidades_podar não mantém; o envio parado deixa antes a marca do N-2. Corrompido fica. */
 function d26_novidades_faxina(string $dir, int $agora): void
 {
     $registros = [];
@@ -545,8 +545,8 @@ function d26_avisos_admin_faxina(string $priv, int $agora): void
 }
 
 /**
- * SEG2 (8c): faxina dos registros com fim há mais de 7 dias, também no login do admin (sem o CLI). Best effort:
- * qualquer falha vai para erros.log e não derruba o login.
+ * SEG2 (8c), I-4 e EMN-AUD R3: as três faxinas por prazo (envios, marca de conta excluída e chave geral do log do
+ * admin) rodam também no login do admin, sem o CLI. Best effort: cada falha vai para erros.log e não derruba o login.
  */
 function d26_novidades_faxina_login(string $priv, int $agora): void
 {

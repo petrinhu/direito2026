@@ -932,3 +932,33 @@ teste('avisar-novidades [B-1]: parada por falha no 2º envio, aluno que recebeu 
     igual(4, count($destinatarios), 'aluno1 (1º envio), aluno2, aluno3 e aluno4, sem repetir');
     igual(count($destinatarios), count(array_unique($destinatarios)), 'nenhum endereço repetido');
 }, false);
+
+// ---- M-1 (CISO 2ª rev., 01/12): a releitura da chave geral é DEPOIS da pausa, imediatamente antes do envio -----
+
+teste('avisar-novidades [M-1]: chave geral desligada dentro da pausa de 60 s: o 21º não recebe e não consome cota', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $contas = [];
+    for ($i = 1; $i <= 21; $i++) {
+        $contas[] = avisarConta($i);
+    }
+    $enviados = [];
+    $pausas = [];
+    $geral = true;
+    $agora = 1_800_000_000;
+    $base = avisarOpcoes($priv, $contas, $enviados, $pausas, [
+        'agora' => $agora,
+        'lerGeral' => static fn (): bool => $geral,
+        'pausa' => static function (int $s) use (&$geral, &$pausas): void {
+            $pausas[] = $s;
+            $geral = false; // o líder desliga o envio enquanto o lote espera
+        },
+    ]);
+    $hash = d26_avisar_simular($base)['hash'];
+    $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual('desligada', $r['parou'], 'parou pela chave geral relida depois da pausa');
+    igual(20, count($enviados), 'só os 20 do primeiro lote saem');
+    igual([60], $pausas, 'a pausa aconteceu antes da releitura');
+    $cotas = json_decode((string) file_get_contents(d26_limite_arquivo($priv)), true);
+    igual(20, count($cotas['e'][d26_limite_chave_envio('novidades')]['f'] ?? []), 'o 21º não consumiu a sub-cota');
+}, false);

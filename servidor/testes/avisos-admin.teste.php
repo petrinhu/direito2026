@@ -191,10 +191,14 @@ teste('EMN-AUD avisos: cada ação de aviso do admin grava quem, o quê e quando
     }
     igual(['avisos-geral', 'avisos-ligar', 'avisos-desligar'], array_column($dados, 'acao'), 'o quê: ação, na ordem');
     igual([true, true, false], array_column($dados, 'ligado'), 'o quê: estado novo');
-    igual('ana', $dados[1]['alvo'] ?? null, 'o alvo da religação');
+    igual(d26_aviso_codigo_uid(avisosContaDe($a, 'ana')['uid']), $dados[1]['alvo'] ?? null, 'o alvo é o código do uid, não o login');
+    verdadeiro(strpos(file_get_contents($a->priv . '/avisos-admin.jsonl'), 'ana') === false, 'o login do aluno não aparece no log');
 
     $bruto = (string) file_get_contents($a->priv . '/avisos-admin.jsonl');
     verdadeiro(strpos($bruto, '127.0.0.1') === false && strpos($bruto, '::1') === false, 'o IP do cliente de teste não aparece no log');
     verdadeiro(preg_match('/\b\d{1,3}(\.\d{1,3}){3}\b/', $bruto) === 0, 'nenhum endereço IPv4 no log');
+    // O registro que já existia para as mudanças de aviso (caminho painel) também não guarda IP.
+    $descadastros = (string) @file_get_contents($a->priv . '/' . D26_DESCADASTROS_REGISTRO);
+    verdadeiro($descadastros !== '' && strpos($descadastros, '127.0.0.1') === false && preg_match('/\b\d{1,3}(\.\d{1,3}){3}\b/', $descadastros) === 0, 'o registro de mudanças do aviso (painel) não guarda IP');
     $a->parar();
 });

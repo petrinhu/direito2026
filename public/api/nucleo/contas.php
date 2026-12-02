@@ -1005,7 +1005,8 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
             }
             if (in_array($acao, ['avisos-ligar', 'avisos-desligar'], true)) {
                 // EMN-AUD: log de auditoria da ação do admin, sem IP (quem, o quê, quando).
-                d26_avisos_admin_registrar($priv, (string) $ator['usuario'], $acao, $alvo, $acao === 'avisos-ligar');
+                // O alvo entra como código do uid (nunca o login): o log não guarda nome de aluno.
+                d26_avisos_admin_registrar($priv, (string) $ator['usuario'], $acao, d26_aviso_codigo_uid($us[$i]['uid'] ?? null), $acao === 'avisos-ligar');
             }
             $d['usuarios'] = $us;
             return 'ok';

@@ -66,6 +66,7 @@ async function trocar(atual: string, nova: string): Promise<void> {
 
 <template>
   <section class="conta">
+    <h1>Trocar senha</h1>
     <section class="conta__novidades" aria-labelledby="conta-novidades-titulo">
       <h2 id="conta-novidades-titulo">Novidades</h2>
       <p v-if="novidadesLendo">{{ TEXTOS_AVISO_NOVIDADES.carregando }}</p>
@@ -75,6 +76,7 @@ async function trocar(atual: string, nova: string): Promise<void> {
             id="conta-novidades-caixa"
             type="checkbox"
             class="conta__novidades-caixa"
+            aria-describedby="conta-novidades-ajuda"
             :checked="novidadesLigado"
             @change="alterarNovidades(($event.target as HTMLInputElement).checked)"
           />
@@ -82,7 +84,9 @@ async function trocar(atual: string, nova: string): Promise<void> {
             TEXTOS_AVISO_NOVIDADES.rotuloConta
           }}</label>
         </div>
-        <p class="conta__novidades-ajuda">{{ TEXTOS_AVISO_NOVIDADES.ajudaConta }}</p>
+        <p id="conta-novidades-ajuda" class="conta__novidades-ajuda">
+          {{ TEXTOS_AVISO_NOVIDADES.ajudaConta }}
+        </p>
         <p v-if="novidadesErro" role="alert">
           {{
             novidadesErro === 'leitura'
@@ -92,9 +96,26 @@ async function trocar(atual: string, nova: string): Promise<void> {
         </p>
       </template>
     </section>
-    <h1>Trocar senha</h1>
     <AlvoQuadroProva />
     <p v-if="aviso" class="conta__aviso" role="status">{{ aviso }}</p>
     <FormularioTrocaSenha :key="versao" :ocupado="ocupado" :mensagem="mensagem" @trocar="trocar" />
   </section>
 </template>
+
+<style scoped>
+.conta__novidades-linha {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-block-size: 44px;
+}
+.conta__novidades-caixa {
+  inline-size: 24px;
+  block-size: 24px;
+}
+.conta__novidades-rotulo {
+  min-block-size: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+</style>

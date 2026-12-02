@@ -57,7 +57,9 @@ async function confirmar(): Promise<void> {
     <h2 id="aviso-novidades-titulo" class="aviso-novidades__titulo">
       {{ TEXTOS_AVISO_NOVIDADES.tituloPergunta }}
     </h2>
-    <p class="aviso-novidades__texto">{{ TEXTOS_AVISO_NOVIDADES.explicacaoPergunta }}</p>
+    <p id="aviso-novidades-explicacao" class="aviso-novidades__texto">
+      {{ TEXTOS_AVISO_NOVIDADES.explicacaoPergunta }}
+    </p>
     <div class="aviso-novidades__linha">
       <input
         id="aviso-novidades-caixa"
@@ -65,6 +67,7 @@ async function confirmar(): Promise<void> {
         v-model="ligado"
         type="checkbox"
         class="aviso-novidades__caixa"
+        aria-describedby="aviso-novidades-explicacao"
         :disabled="ocupado"
       />
       <label for="aviso-novidades-caixa" class="aviso-novidades__rotulo">

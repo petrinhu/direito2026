@@ -312,6 +312,9 @@ async function confirmarLigarAviso(login: string): Promise<void> {
     { acao: 'avisos-ligar', usuario: login, confirmacaoAlunoPediu: true },
     `Avisos de ${login} ligados, a pedido do aluno.`
   );
+  // O diálogo sai do DOM com o botão focado: sem isto o foco cairia no corpo da página.
+  await nextTick();
+  (botaoDaConta('avisos-desligar', login) ?? tituloDaSecao.value)?.focus();
 }
 
 async function cancelarLigarAviso(login: string): Promise<void> {
@@ -471,7 +474,7 @@ onBeforeUnmount(() => {
 
     <section class="ar-admin__avisos" :aria-labelledby="`${idBase}-avisos-titulo`">
       <h3 :id="`${idBase}-avisos-titulo`">Aviso de novidades</h3>
-      <p>
+      <p :id="`${idBase}-avisos-estado`">
         O aviso de novidades está
         <strong>{{
           avisoGeral === undefined ? 'carregando' : avisoGeral ? 'ligado' : 'desligado'
@@ -482,6 +485,7 @@ onBeforeUnmount(() => {
         type="button"
         class="ar-botao"
         data-acao="avisos-geral"
+        :aria-describedby="`${idBase}-avisos-estado`"
         :disabled="avisoGeral === undefined"
         @click="alternarAvisoGeral"
       >
@@ -724,8 +728,13 @@ onBeforeUnmount(() => {
                   class="ar-admin__confirmar"
                   role="alertdialog"
                   :aria-labelledby="`${idBase}-aviso-${u.usuario}`"
+                  :aria-describedby="`${idBase}-efeito-${u.usuario}`"
+                  @keydown.esc="cancelarLigarAviso(u.usuario)"
                 >
                   <p :id="`${idBase}-aviso-${u.usuario}`">O aluno pediu para voltar a receber?</p>
+                  <p :id="`${idBase}-efeito-${u.usuario}`">
+                    Ao religar, o aviso de novidades volta a chegar a este aluno por e-mail.
+                  </p>
                   <button
                     ref="botaoCancelarAvisoLigar"
                     type="button"

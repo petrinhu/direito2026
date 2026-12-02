@@ -112,6 +112,13 @@ describe('Rodape', () => {
     expect(CONTATO_EMAIL).toBe('contato@drpetrus.top');
   });
 
+  it('o link de oferecimento anuncia "abre em nova aba" no texto acessível', () => {
+    const wrapper = mount(Rodape, { props: montarProps() });
+    const link = wrapper.get('a.rodape__link-oferecimento');
+    expect(link.attributes('target')).toBe('_blank');
+    expect(link.text()).toContain('(abre em nova aba)');
+  });
+
   it('o alt do logo é "Caderno de Direito" (decisão do líder, 21/11/2026)', () => {
     const wrapper = mount(Rodape, { props: montarProps() });
     expect(wrapper.find('img.rodape__logo').attributes('alt')).toBe('Caderno de Direito');

@@ -142,9 +142,6 @@ function d26_avisar_ultimo(string $dir): ?string
 function d26_avisar_preparar(array $o): array
 {
     $dir = $o['priv'] . '/' . D26_NOVIDADES_DIRETORIO;
-    if (is_dir($dir)) {
-        d26_novidades_faxina($dir, $o['agora']); // D7: registro com fim há mais de 7 dias sai, só dentro de envios-novidades
-    }
     $ultimo = d26_avisar_ultimo($dir);
     $corpo = d26_avisar_corpo($o['historico'], $o['versaoNoAr'], $ultimo);
     $triagem = d26_avisar_triagem($o['contas'], $o['somenteAdmin']);
@@ -235,6 +232,11 @@ function d26_avisar_reservar_subteto(string $priv, int $agora): bool
  */
 function d26_avisar_enviar(array $o): array
 {
+    // SEG2 (6): a faxina (D7) roda só no --enviar, nunca no --simular. Só apaga dentro de envios-novidades.
+    $dirEnvios = $o['priv'] . '/' . D26_NOVIDADES_DIRETORIO;
+    if (is_dir($dirEnvios)) {
+        d26_novidades_faxina($dirEnvios, $o['agora']);
+    }
     $p = d26_avisar_preparar($o);
     $res = ['enviados' => 0, 'ja' => 0, 'falhas' => 0, 'parou' => null, 'hash' => $p['hash']];
     if ($p['corpo'] === null) {
@@ -354,12 +356,13 @@ function d26_avisar_enviar_sob_trava(array $o, array $p, array $res, $trava): ar
             $res['ja']++;
             continue;
         }
-        if (!d26_avisar_reservar_subteto($o['priv'], $o['agora'])) {
-            $res['parou'] = 'teto-sub';
-            break;
-        }
+        // SEG2 (6): o total vem antes da sub-cota, para que uma parada no total não consuma a sub-cota de 40.
         if (!d26_correio_reservar_total($o['priv'], $o['agora'])) {
             $res['parou'] = 'teto-total';
+            break;
+        }
+        if (!d26_avisar_reservar_subteto($o['priv'], $o['agora'])) {
+            $res['parou'] = 'teto-sub';
             break;
         }
         if ($lote === D26_AVISAR_LOTE) {

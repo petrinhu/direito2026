@@ -450,7 +450,10 @@ teste('avisar-novidades [seg 4]: faxina apaga registro com fim há mais de 7 dia
     file_put_contents($priv . '/fora.json', json_encode(['codigos' => [], 'fim' => $agora - 30 * $dia]));
     $enviados = [];
     $pausas = [];
-    d26_avisar_simular(avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas, ['agora' => $agora]));
+    // SEG2 (6): a faxina roda no --enviar, não no --simular. O --enviar abaixo leva o mesmo corpo do simular.
+    $base = avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas, ['agora' => $agora]);
+    $hash = d26_avisar_simular($base)['hash'];
+    d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
     verdadeiro(!is_file("$dir/oito.json"), 'oito dias some');
     verdadeiro(is_file("$dir/seis.json"), 'seis dias fica');
     verdadeiro(is_file("$dir/curso.json"), 'sem fim fica');
@@ -716,4 +719,35 @@ teste('avisar-novidades [seg 8d]: cada envio grava as contagens fora de envios-n
     naoContem(sprintf('%032x', 1), $texto, 'nenhum uid');
     d26_novidades_faxina($priv . '/envios-novidades', time() + 30 * 86400);
     verdadeiro(is_file($arq), 'a faxina não apaga as contagens');
+}, false);
+
+teste('avisar-novidades [seg 6a]: --simular não faxina: registro de 8 dias continua no disco', function (): void {
+    $priv = dirTemporario() . '/privado';
+    $dir = $priv . '/envios-novidades';
+    mkdir($dir, 0700, true);
+    $agora = 1_800_000_000;
+    file_put_contents("$dir/oito.json", json_encode(['codigos' => [], 'fim' => $agora - 8 * 86400]));
+    $enviados = [];
+    $pausas = [];
+    d26_avisar_simular(avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas, ['agora' => $agora]));
+    verdadeiro(is_file("$dir/oito.json"), 'o simular não apaga');
+    igual([], $enviados, 'zero envio');
+}, false);
+
+teste('avisar-novidades [seg 6b]: parada pelo teto total não consome a sub-cota de 40: ela segue inteira', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $agora = 1_800_000_000;
+    for ($i = 0; $i < 100; $i++) {
+        verdadeiro(d26_limite_envio_total($priv, $agora), "preenche o total $i");
+    }
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas, ['agora' => $agora]);
+    $hash = d26_avisar_simular($base)['hash'];
+    $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual('teto-total', $r['parou'], 'parou no total');
+    for ($i = 0; $i < 40; $i++) {
+        verdadeiro(d26_avisar_reservar_subteto($priv, $agora), "sub-cota $i ainda livre");
+    }
 }, false);

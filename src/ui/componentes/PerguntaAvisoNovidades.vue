@@ -89,9 +89,9 @@ async function confirmar(): Promise<void> {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: var(--esp-3, 0.75rem);
-  margin: var(--esp-4, 1rem) 0;
-  padding: var(--esp-4, 1rem) var(--esp-5, 1.5rem);
+  gap: var(--esp-2, 0.5rem);
+  margin: var(--esp-2, 0.5rem) 0;
+  padding: var(--esp-3, 0.75rem) var(--esp-5, 1.5rem);
   border-radius: var(--raio-md, 10px);
   border: 1px solid var(--cor-borda-forte, #c3bca4);
   background: var(--cor-fundo-elevado, #fff);

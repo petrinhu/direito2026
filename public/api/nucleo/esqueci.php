@@ -56,6 +56,11 @@ function d26_esqueci_tratar(string $priv, string $pedido, int $agora): void
     if ($uidLido === '') {
         return;
     }
+    // ROBO-EMAIL-RESERVADO (CISO2): destino reservado não envia, não reserva o teto e não grava link. Mesmo predicado do
+    // convite (E4). A resposta já saiu antes desta busca, então é igual à de conta inexistente; nada vai ao erros.log.
+    if (d26_correio_destino_reservado($destino)) {
+        return;
+    }
     if (!d26_limite_envio_conta($priv, $login, $agora)) {
         return;
     }

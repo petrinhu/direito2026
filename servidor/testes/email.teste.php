@@ -4,7 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/cli-apoio.php';
 
 /*
- * E-mail na conta (EM-B1). Endereços deste arquivo: só @example.com. O endereço fora da lista do
+ * E-mail na conta (EM-B1). Endereços deste arquivo: @example.com, salvo os de envio do Esqueci a senha, que usam @teste.drpetrus.top (domínio reservado não sai, ROBO-EMAIL-RESERVADO). O endereço fora da lista do
  * portão é montado em tempo de execução, para o próprio teste não virar violação do portão.
  */
 
@@ -768,7 +768,7 @@ teste('e-mail: E27t GET de esqueci.php: 200, CSP da tela, private no-store, zero
 
 teste('e-mail: E28t conta existente com e-mail, login inexistente, e-mail inexistente, conta desativada e conta sem e-mail: resposta igual; só a primeira manda E2', function (): void {
     $semear = static function (Ambiente $a): void {
-        emailB3Semear($a, 'ana', 'ana@example.com');
+        emailB3Semear($a, 'ana', 'ana@teste.drpetrus.top');
         emailB3Semear($a, 'desativada', 'desativada@example.com', ['ativo' => false]);
         emailB3Semear($a, 'sem.email', null);
     };
@@ -780,7 +780,7 @@ teste('e-mail: E28t conta existente com e-mail, login inexistente, e-mail inexis
         $primeira = emb4Enviar($c, $csrf, 'ana');
         igual(200, $primeira->status, 'login existente com e-mail');
         $m = emailB3Mensagem(correioConversaFinal($falso));
-        igual('ana@example.com', emailB3Destinatario((string) correioConversaFinal($falso)), 'E2 vai ao e-mail da conta');
+        igual('ana@teste.drpetrus.top', emailB3Destinatario((string) correioConversaFinal($falso)), 'E2 vai ao e-mail da conta');
         igual('Link para criar uma senha nova', $m['assunto'], 'assunto do E2');
         contem(EMB4_FRASE, $primeira->corpo, 'frase única na resposta');
     });
@@ -801,7 +801,7 @@ teste('e-mail: E28t conta existente com e-mail, login inexistente, e-mail inexis
 
 teste('e-mail: E29t o pedido não muda hash, versaoSessao, aparelhos nem sessão; o link de E2 abre o convite e a senha nova entra', function (): void {
     emailB3Com([], function (Ambiente $a, array $falso): void {
-        emailB3Semear($a, 'ana', 'ana@example.com');
+        emailB3Semear($a, 'ana', 'ana@teste.drpetrus.top');
         $a->entrar('ana', EMB3_SENHA_CONTA);
         $antes = emailContaCrua($a, 'ana');
         $c = $a->cliente();
@@ -844,7 +844,7 @@ teste('e-mail: E30t ordem: responde antes de qualquer leitura de usuarios.json, 
 
 teste('e-mail: E31t limite por IP: 11º em 15 min dá 429 e outro IP segue 200; limite por conta: o 2º em 15 min não envia e responde igual', function (): void {
     emailB3Com([], function (Ambiente $a): void {
-        emailB3Semear($a, 'ana', 'ana@example.com');
+        emailB3Semear($a, 'ana', 'ana@teste.drpetrus.top');
         $c = $a->cliente();
         $csrf = cvb2Campo(emb4Pagina($c)->corpo, 'csrf');
         for ($i = 1; $i <= 10; $i++) {
@@ -858,7 +858,7 @@ teste('e-mail: E31t limite por IP: 11º em 15 min dá 429 e outro IP segue 200; 
     // SMTP falso com duas conversas (EM-B4, S47): a 1ª é o E2 do pedido 1; uma 2ª só existe se o pedido 2 enviar.
     // A resposta sai antes do envio (esqueci.php dá flush), então cada pedido espera o sinal do próprio fim.
     emailB3Com(['conversas' => 2], function (Ambiente $a, array $falso): void {
-        emailB3Semear($a, 'ana', 'ana@example.com');
+        emailB3Semear($a, 'ana', 'ana@teste.drpetrus.top');
         $c = $a->cliente();
         $csrf = cvb2Campo(emb4Pagina($c)->corpo, 'csrf');
         $r1 = emb4Enviar($c, $csrf, 'ana');
@@ -877,7 +877,7 @@ teste('e-mail: E31t limite por IP: 11º em 15 min dá 429 e outro IP segue 200; 
 
 teste('e-mail: E31t teto diário: o 61º pedido não envia, responde igual e grava envio-teto', function (): void {
     emailB3Com([], function (Ambiente $a, array $falso): void {
-        emailB3Semear($a, 'ana', 'ana@example.com');
+        emailB3Semear($a, 'ana', 'ana@teste.drpetrus.top');
         // Chave do teto em limite.php (d26_limite_chave_envio('teto')): sha256 de "eteto" + NUL + vazio.
         $chaveTeto = hash('sha256', "eteto\0");
         file_put_contents($a->priv . '/tentativas.json', json_encode(['u' => [], 'ip' => [], 'c' => [], 'e' => [$chaveTeto => ['f' => array_fill(0, 60, time() - 10)]]], JSON_THROW_ON_ERROR));
@@ -927,7 +927,7 @@ teste('e-mail: E33t corpo vazio dá 400 com a frase de erro; texto longo, lista 
 teste('e-mail: E34t o pedido substitui o convite pendente que o admin gerou: o link antigo dá M3', function (): void {
     emailB3Com([], function (Ambiente $a, array $falso): void {
         // Convite do admin sem E1: cvb2Convidar mandaria o E1 pelo mesmo SMTP falso e o teste leria o link errado.
-        $antigo = emailB3SemearConvite($a, 'ana', 'ana@example.com');
+        $antigo = emailB3SemearConvite($a, 'ana', 'ana@teste.drpetrus.top');
         $c = $a->cliente();
         $csrf = cvb2Campo(emb4Pagina($c)->corpo, 'csrf');
         igual(200, emb4Enviar($c, $csrf, 'ana')->status, 'pedido');
@@ -948,7 +948,7 @@ teste('e-mail: E35t tentativas.json gerado pelo pedido (categoria e) é relido p
         . "foreach (['config', 'armazenamento', 'respostas', 'contas', 'limite'] as \$m) { require \$argv[1] . '/nucleo/' . \$m . '.php'; }\n"
         . "echo json_encode(d26_limite_reservar_detalhado(\$argv[2], 'ana', '127.0.0.1', time(), false));\n");
     emailB3Com([], function (Ambiente $a) use ($prova, $arvore): void {
-        emailB3Semear($a, 'ana', 'ana@example.com');
+        emailB3Semear($a, 'ana', 'ana@teste.drpetrus.top');
         $c = $a->cliente();
         $csrf = cvb2Campo(emb4Pagina($c)->corpo, 'csrf');
         igual(200, emb4Enviar($c, $csrf, 'ana')->status, 'o pedido grava a categoria e');
@@ -963,7 +963,7 @@ teste('e-mail: E35t tentativas.json gerado pelo pedido (categoria e) é relido p
 
 teste('e-mail: EM-B4 falha do E2 grava envioFalhouEm na conta e só etapa e código no erros.log; a resposta é a mesma', function (): void {
     emailB3Com(['rcpt' => ['550 caixa de destino recusada']], function (Ambiente $a): void {
-        emailB3Semear($a, 'ana', 'ana@example.com');
+        emailB3Semear($a, 'ana', 'ana@teste.drpetrus.top');
         $c = $a->cliente();
         $csrf = cvb2Campo(emb4Pagina($c)->corpo, 'csrf');
         igual(200, emb4Enviar($c, $csrf, 'ana')->status, 'pedido');
@@ -971,7 +971,7 @@ teste('e-mail: EM-B4 falha do E2 grava envioFalhouEm na conta e só etapa e cód
         igual(emailContaCrua($a, 'ana')['envioFalhouEm'], emailListada($a, 'ana')['envioFalhouEm'] ?? null, 'a listagem do administrador mostra a marca da falha do Esqueci a senha (EM-F1-ENVIOFALHOU)');
         $log = (string) @file_get_contents($a->priv . '/erros.log');
         contem('envio etapa=destinatario codigo=550', $log, 'etapa e código');
-        naoContem('ana@example.com', $log, 'o endereço não vai ao log');
+        naoContem('ana@teste.drpetrus.top', $log, 'o endereço não vai ao log');
         naoContem('caixa de destino', $log, 'o texto do servidor não vai ao log');
     });
 });
@@ -1115,14 +1115,14 @@ function emb4Concluir(array $req): array
 
 teste('e-mail: EM-B4 corrida: o admin troca o e-mail entre a leitura e o pedido; o pedido não abre conexão SMTP, não grava convite e responde a frase única', function (): void {
     emailB3Com([], function (Ambiente $a, array $falso): void {
-        emailB3Semear($a, 'ana', 'ana@example.com');
+        emailB3Semear($a, 'ana', 'ana@teste.drpetrus.top');
         $admin = $a->entrar();
         $c = $a->cliente();
         $csrf = cvb2Campo(emb4Pagina($c)->corpo, 'csrf');
         pausaLigar($a, 'esqueci-antes-pedir', 'ana');
         $req = emb4PostAsync($c, $csrf, 'ana');
         pausaEsperarChegada($req, $a, 'esqueci-antes-pedir');
-        igual(200, $admin->post('/api/usuarios.php', ['acao' => 'email', 'usuario' => 'ana', 'email' => 'nova@example.com'])->status, 'o admin troca o e-mail na janela');
+        igual(200, $admin->post('/api/usuarios.php', ['acao' => 'email', 'usuario' => 'ana', 'email' => 'nova@teste.drpetrus.top'])->status, 'o admin troca o e-mail na janela');
         pausaSoltar($a, 'esqueci-antes-pedir');
         // A resposta sai antes da busca e da gravação (TE4): só o sinal de fim prova que o pedido acabou.
         pausaEsperarSinal($a, 'esqueci-fim');
@@ -1132,22 +1132,22 @@ teste('e-mail: EM-B4 corrida: o admin troca o e-mail entre a leitura e o pedido;
         $conversa = correioConversaFinal($falso, 2.0);
         verdadeiro($conversa === null, 'nenhuma conexão SMTP: o pedido que leu o e-mail antigo não envia' . ($conversa !== null ? ' (o E2 foi para ' . emailB3Destinatario($conversa) . ')' : ''));
         $conta = conviteConta($a, 'ana');
-        igual('nova@example.com', $conta['email'] ?? null, 'a troca de e-mail ficou gravada');
+        igual('nova@teste.drpetrus.top', $conta['email'] ?? null, 'a troca de e-mail ficou gravada');
         igual(false, array_key_exists('convite', $conta ?? []), 'o pedido que leu o e-mail antigo não grava convite');
     }, ['workers' => 4]); // a requisição pausada segura um worker: sem mais de um, o admin nunca entra na janela
 });
 
 teste('e-mail: EM-B4 E2 depois da troca de e-mail vai ao endereço novo', function (): void {
     emailB3Com([], function (Ambiente $a, array $falso): void {
-        emailB3Semear($a, 'ana', 'ana@example.com');
+        emailB3Semear($a, 'ana', 'ana@teste.drpetrus.top');
         $admin = $a->entrar();
-        igual(200, $admin->post('/api/usuarios.php', ['acao' => 'email', 'usuario' => 'ana', 'email' => 'nova@example.com'])->status, 'o admin troca o e-mail antes do pedido');
+        igual(200, $admin->post('/api/usuarios.php', ['acao' => 'email', 'usuario' => 'ana', 'email' => 'nova@teste.drpetrus.top'])->status, 'o admin troca o e-mail antes do pedido');
         $c = $a->cliente();
         $csrf = cvb2Campo(emb4Pagina($c)->corpo, 'csrf');
         [$status] = emb4Concluir(emb4PostAsync($c, $csrf, 'ana'));
         igual(200, $status, 'a resposta pública é 200');
         $conversa = correioConversaFinal($falso, 10.0);
         verdadeiro($conversa !== null, 'o E2 chegou ao SMTP falso');
-        igual('nova@example.com', emailB3Destinatario($conversa), 'o E2 vai ao endereço novo');
+        igual('nova@teste.drpetrus.top', emailB3Destinatario($conversa), 'o E2 vai ao endereço novo');
     });
 });

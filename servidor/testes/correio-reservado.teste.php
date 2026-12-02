@@ -111,3 +111,68 @@ teste('robo-email F1: senha criada com domínio comum envia o E4 (controle sem r
         igual($antesTotal + 1, rerContarTotal($a->priv), 'o teto total avança em 1');
     });
 });
+
+// ---- CISO (reservados-ciso): sufixos especiais RFC 6762/8375/7686 ----------------------------------------
+
+teste('robo-email CISO1: o predicado suprime .local, home.arpa e .onion, com subdomínios e sem diferenciar maiúsculas', function (): void {
+    $reservados = [
+        'ana@local', 'ana@foo.local', 'ANA@Sub.Foo.LOCAL', 'ana@local.',
+        'ana@home.arpa', 'ana@sub.home.arpa', 'ana@HOME.ARPA',
+        'ana@onion', 'ana@foo.onion', 'ana@a.b.onion.',
+    ];
+    foreach ($reservados as $destino) {
+        verdadeiro(d26_correio_destino_reservado($destino), "deve suprimir: $destino");
+    }
+});
+
+teste('robo-email CISO1: o predicado NÃO suprime os sufixos parecidos com .local, home.arpa e .onion', function (): void {
+    $comuns = ['ana@mylocal.com', 'ana@localhost2.br', 'ana@myhome.arpa', 'ana@arpa', 'ana@home.arpa.br', 'ana@myonion.com', 'ana@onions.org'];
+    foreach ($comuns as $destino) {
+        verdadeiro(!d26_correio_destino_reservado($destino), "não deve suprimir: $destino");
+    }
+});
+
+// ---- CISO (reservados-ciso): "Esqueci a senha" (E2) não envia para destino reservado ----------------------
+
+teste('robo-email CISO2: controle: o pedido de senha com domínio comum envia o E2 (o harness enxerga o envio)', function (): void {
+    emailB3Com([], function (Ambiente $a, array $falso): void {
+        emailB3Semear($a, 'bia', 'bia@teste.drpetrus.top');
+        $c = $a->cliente();
+        $csrf = cvb2Campo(emb4Pagina($c)->corpo, 'csrf');
+        emb4Enviar($c, $csrf, 'bia');
+        verdadeiro(is_string(correioConversaFinal($falso, 10.0)), 'o SMTP falso recebeu a conexão do E2');
+    });
+});
+
+teste('robo-email CISO2: pedido de senha para destino reservado não envia, não reserva o teto e não grava link', function (): void {
+    emailB3Com([], function (Ambiente $a, array $falso): void {
+        emailB3Semear($a, 'ana', 'ana@example.com');
+        $c = $a->cliente();
+        $csrf = cvb2Campo(emb4Pagina($c)->corpo, 'csrf');
+        $antesTotal = rerContarTotal($a->priv);
+        $logAntes = rerLinhasEnvio($a->priv);
+        $r = emb4Enviar($c, $csrf, 'ana');
+        igual(200, $r->status, 'o pedido responde 200');
+        pausaEsperarSinal($a, 'esqueci-fim');
+        igual(null, correioConversaFinal($falso, 1.0), 'o SMTP falso recebeu zero conexões');
+        igual($antesTotal, rerContarTotal($a->priv), 'o teto total não muda');
+        igual($logAntes, rerLinhasEnvio($a->priv), 'nenhuma linha de envio nova no erros.log');
+        igual(null, emailContaCrua($a, 'ana')['convite'] ?? null, 'nenhum link de criar senha foi gravado');
+    });
+});
+
+teste('robo-email CISO2: pedido para destino reservado responde igual ao de conta inexistente', function (): void {
+    emailB3Com([], function (Ambiente $a, array $falso): void {
+        emailB3Semear($a, 'ana', 'ana@example.com');
+        $c = $a->cliente();
+        $csrf = cvb2Campo(emb4Pagina($c)->corpo, 'csrf');
+        $reservada = emb4SemData(emb4Enviar($c, $csrf, 'ana'));
+        pausaEsperarSinal($a, 'esqueci-fim');
+        @unlink($a->priv . '/sinal-esqueci-fim');
+        $inexistente = emb4SemData(emb4Enviar($c, $csrf, 'ninguem'));
+        pausaEsperarSinal($a, 'esqueci-fim');
+        igual(200, $reservada['status'], 'a conta reservada responde 200');
+        igual($inexistente, $reservada, 'a resposta do reservado é idêntica à de conta inexistente');
+        contem(EMB4_FRASE, $reservada['corpo'], 'a frase única');
+    });
+});

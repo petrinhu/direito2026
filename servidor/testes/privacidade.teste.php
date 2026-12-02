@@ -30,6 +30,16 @@ function pv_gravar_app(Ambiente $a, string $titular, string $contato, string $da
     file_put_contents($dir . '/privacidade-titular.js', $js);
 }
 
+/** Corpo da página com o titular de teste (nunca o nome real), para os testes do texto versão 2. */
+function pv_pagina_teste(): string
+{
+    $a = Ambiente::novo();
+    pv_gravar_app($a, 'Nome de Teste', 'contato@drpetrus.top');
+    $r = $a->cliente()->get(PV_ALVO, PORTAO_NAVEGACAO);
+    igual(200, $r->status, 'página de privacidade com o titular de teste');
+    return $r->corpo;
+}
+
 teste('privacidade: GET sem login responde 200, sem Set-Cookie, com o texto e o título', function (): void {
     $a = Ambiente::novo();
     pv_gravar_app($a, 'Nome de Teste', 'contato@drpetrus.top');
@@ -48,7 +58,8 @@ teste('privacidade: com a fonte do app, traz o nome na frase do controlador e o 
     pv_gravar_app($a, $nome, $contato);
     $r = $a->cliente()->get(PV_ALVO, PORTAO_NAVEGACAO);
     igual(200, $r->status, 'página com o titular');
-    contem('Quem cuida dos seus dados é ' . htmlspecialchars($nome, ENT_QUOTES, 'UTF-8') . ', que criou e administra o site, a mesma que aparece no rodapé depois que você entra.', $r->corpo, 'frase do controlador com o nome');
+    contem('Quem cuida dos seus dados é ' . htmlspecialchars($nome, ENT_QUOTES, 'UTF-8') . ', que criou e administra o site, e é quem controla esses dados na LGPD.', $r->corpo, 'frase do controlador com o nome');
+    naoContem('{NOME}', $r->corpo, 'o marcador do nome não pode sobrar na página');
     contem('<a href="mailto:' . $contato . '">' . $contato . '</a>', $r->corpo, 'contato como link mailto');
 });
 
@@ -57,7 +68,8 @@ teste('privacidade: sem a fonte do app, falha fechada: frase genérica, contato 
     $a = Ambiente::novo();
     $r = $a->cliente()->get(PV_ALVO, PORTAO_NAVEGACAO);
     igual(200, $r->status, 'página sem o arquivo do titular não pode quebrar');
-    contem('Quem cuida dos seus dados é a pessoa que criou e administra o site, a mesma que aparece no rodapé depois que você entra.', $r->corpo, 'frase genérica (texto original)');
+    contem('Quem cuida dos seus dados é a pessoa que criou e administra o site, e é quem controla esses dados na LGPD.', $r->corpo, 'frase genérica');
+    naoContem('{NOME}', $r->corpo, 'o marcador do nome não pode sobrar na forma genérica');
     contem('Contato para qualquer pedido sobre os seus dados: fale com quem administra o site.', $r->corpo, 'contato genérico');
     verdadeiro(!str_contains($r->corpo, $nome), 'sem o arquivo, o nome não pode aparecer');
     contem('Versão 1, de data a confirmar.', $r->corpo, 'data genérica sem o app');
@@ -80,10 +92,10 @@ teste('privacidade: D10 com texto genérico (líder, 01/12): sem marcadores, e o
     verdadeiro(!str_contains($r->corpo, '{PRAZO DO REGISTRO DE ACESSOS}'), 'o marcador do prazo do registro de acessos sai do texto');
     contem('Os servidores são da empresa de hospedagem, que podem ficar fora do Brasil.', $r->corpo, 'texto genérico do país');
     contem('o registro de acessos da hospedagem segue o prazo dela.', $r->corpo, 'texto genérico do prazo');
-    contem('Esse registro pode guardar o endereço do link de descadastro quando alguém clica nele.', $r->corpo, 'registro de acessos e link de descadastro');
+    naoContem('Esse registro pode guardar o endereço do link de descadastro quando alguém clica nele.', $r->corpo, 'frase repetida sai: a de 22:10 já diz que o registro guarda o link de descadastro (texto versão 2, item 9)');
     contem('Esse registro guarda o endereço completo de cada página aberta, inclusive o link de "parar de receber", que leva o número da conta e um código.', $r->corpo, 'registro de acessos guarda o link completo de descadastro (aprovado pelo líder, 22:10)');
     verdadeiro(!str_contains($r->corpo, '{PRAZO DAS CÓPIAS}'), 'o prazo das cópias (7 dias, D9) já está fechado');
-    contem('Cada cópia é descartada em 7 dias.', $r->corpo, 'prazo das cópias ratificado');
+    contem('Quem administra o site apaga cada cópia à mão, em até 7 dias.', $r->corpo, 'prazo das cópias ratificado (7 dias, D9), com o descarte à mão (líder, 02/12)');
 });
 
 teste('privacidade: só GET; POST responde 405', function (): void {
@@ -97,4 +109,107 @@ teste('privacidade: a entrada e o rodapé apontam para a página', function (): 
     $r = $a->cliente()->get('/', PORTAO_NAVEGACAO);
     igual(200, $r->status, 'tela de entrada anônima');
     contem('<a href="/api/privacidade.php">Privacidade</a>', $r->corpo, 'link Privacidade na entrada');
+});
+
+// Texto versão 2 (EMN-TEXTO-PRIV2, 01/12): um teste por item da revisão, para que cada item apareça vermelho
+// sozinho no texto anterior (contem para no primeiro erro de cada teste).
+
+teste('privacidade: [texto v2, item 1] o resumo cita a hospedagem e a emissora do rádio', function (): void {
+    contem('Além de quem administra o site, a hospedagem recebe os seus dados, para guardar o site e enviar os e-mails. Se você ligar o rádio, a emissora recebe o seu endereço IP direto do seu navegador.', pv_pagina_teste(), 'item 1: o resumo não pode contradizer o item do rádio');
+});
+
+teste('privacidade: [texto v2, item 7] frase do controlador como o líder ratificou, sem o rodapé e sem gênero', function (): void {
+    $corpo = pv_pagina_teste();
+    contem('<p>Quem cuida dos seus dados é Nome de Teste, que criou e administra o site, e é quem controla esses dados na LGPD.</p>', $corpo, 'item 7: frase do controlador');
+    naoContem('a mesma que aparece no rodapé', $corpo, 'item 7: o trecho do rodapé não foi ratificado');
+    verdadeiro(preg_match('#<h2>Quem cuida dos seus dados</h2>\s*<p>([^<]*)</p>#u', $corpo, $m) === 1, 'item 7: parágrafo do controlador');
+    foreach ([' ela ', ' ele ', 'controlador'] as $genero) {
+        naoContem($genero, ' ' . $m[1] . ' ', 'item 7: a frase do controlador não marca gênero');
+    }
+});
+
+teste('privacidade: [texto v2, item 9] uma frase só sobre o registro de acessos, a aprovada às 22:10', function (): void {
+    contem('o registro de acessos da hospedagem segue o prazo dela. Esse registro guarda o endereço completo de cada página aberta, inclusive o link de "parar de receber", que leva o número da conta e um código. Quem administra pode baixar esse registro', pv_pagina_teste(), 'item 9: a frase de 22:10 vem logo depois do prazo (D10), sem a repetida');
+});
+
+teste('privacidade: [texto v2, item 10] direitos do art. 18, IV (anonimização, bloqueio ou eliminação) e V (portabilidade)', function (): void {
+    contem('corrigir um dado, como o e-mail; anonimizar, bloquear ou apagar um dado desnecessário, excessivo ou usado em desacordo com a LGPD (art. 18, IV); receber os seus dados num formato que dá para levar a outro serviço (portabilidade, art. 18, V); excluir a conta e os dados;', pv_pagina_teste(), 'item 10: os dois direitos na lista do art. 18');
+});
+
+teste('privacidade: [texto v2, item 11] base legal separada: conta por execução do serviço; segurança e avisos por legítimo interesse', function (): void {
+    $corpo = pv_pagina_teste();
+    contem('<p><strong>Sua conta.</strong> Execução do serviço (LGPD, art. 7º, V)', $corpo, 'item 11: base da conta');
+    contem('<p><strong>Segurança e avisos de novidades.</strong> Legítimo interesse (LGPD, art. 7º, IX, e art. 10).', $corpo, 'item 11: base da segurança e dos avisos');
+});
+
+teste('privacidade: [texto v2, item 12] o painel mostra quando e por qual caminho a pessoa saiu ou voltou aos avisos', function (): void {
+    contem('se você recebe os avisos de novidades e quando e por qual caminho você saiu ou voltou aos avisos. O painel não mostra', pv_pagina_teste(), 'item 12: data e caminho da mudança, no que o painel mostra');
+});
+
+teste('privacidade: [texto v2, item 14] sem encarregado designado, o canal é o contato', function (): void {
+    $corpo = pv_pagina_teste();
+    $contato = strpos($corpo, 'Contato para qualquer pedido sobre os seus dados:');
+    $encarregado = strpos($corpo, '<p>Não há encarregado designado; o canal é o contato acima.</p>');
+    verdadeiro(is_int($contato) && is_int($encarregado) && $encarregado > $contato, 'item 14: a frase do encarregado vem depois da linha do contato');
+});
+
+// Decisões do líder de 02/12/2026 (EMN-PRIV3): I-4 aprovado ("o aviso cita o registro") e os menores (1) e (4).
+// Um teste por ponto, como no texto versão 2. O comportamento vem do código do I-4 (novidades.php): cada mudança
+// da escolha grava código (sha256 do uid), data, caminho e escolha; a linha da conta viva não sai; a exclusão
+// apaga as linhas da conta e deixa a marca "excluida", que a faxina apaga só depois de 7 dias.
+
+teste('privacidade: [I-4] cita o registro de descadastros: o que guarda, sem e-mail, e o prazo igual ao da conta', function (): void {
+    $corpo = pv_pagina_teste();
+    contem('<p><strong>Registro de descadastros.</strong> Cada vez que você escolhe receber ou não os avisos de novidades, o site anota um código da sua conta, a data, por qual caminho e qual foi a escolha.', $corpo, 'I-4: o que cada anotação do registro guarda');
+    contem('O código é feito a partir do número interno da conta, nunca do e-mail nem do usuário, e o registro não guarda o seu e-mail.', $corpo, 'I-4: o código não vem do e-mail nem do usuário');
+    contem('Ele serve para que a sua saída continue valendo mesmo que o site precise voltar a uma cópia de segurança. Essas anotações ficam enquanto a conta existir.', $corpo, 'I-4: para que serve e o prazo, o mesmo da conta');
+    $guarda = strpos($corpo, '<h2>O que o site guarda, para quê e por quanto tempo</h2>');
+    $registro = strpos($corpo, '<strong>Registro de descadastros.</strong>');
+    $base = strpos($corpo, '<h2>Por que o site pode usar esses dados</h2>');
+    verdadeiro(is_int($guarda) && is_int($registro) && is_int($base) && $guarda < $registro && $registro < $base, 'I-4: o registro fica na seção do que o site guarda');
+});
+
+teste('privacidade: [I-4] na exclusão, as anotações da conta saem e fica só a marca de conta excluída, por 7 dias', function (): void {
+    contem('Quando a conta é excluída, as anotações dela são apagadas, e fica só uma marca de conta excluída, com o código e a data. Essa marca serve para a conta excluída não voltar com uma cópia de segurança e fica 7 dias, o mesmo prazo das cópias de segurança.</p>', pv_pagina_teste(), 'I-4: a exclusão apaga as anotações e a marca fica 7 dias');
+});
+
+teste('privacidade: [menor 1] as medidas de segurança aparecem sem os números dos limites', function (): void {
+    $corpo = pv_pagina_teste();
+    contem('<li>A sessão, que é o login aberto, tem um prazo máximo e cai quando fica parada por um tempo.</li>', $corpo, 'menor 1: sessão sem 12 h e sem 2 h');
+    contem('<li>O aparelho confiável vale 30 dias, com um número máximo de aparelhos por conta.', $corpo, 'menor 1: aparelho confiável sem o número de aparelhos');
+    contem('Quando alguém erra a senha de uma conta muitas vezes em pouco tempo, o registro anota o usuário dessa conta.', $corpo, 'menor 1: registro de erros sem 10 erros em 15 minutos');
+    contem('o da sessão (até você sair, fechar o navegador ou a sessão cair)', $corpo, 'menor 1: cookie da sessão sem as 12 horas');
+    foreach (['12 horas', ' 2 horas', '5 aparelhos', '10 vezes', '15 minutos'] as $numero) {
+        naoContem($numero, $corpo, 'menor 1: número de limite de segurança fora do aviso');
+    }
+});
+
+// Menor 3 (líder, 02/12, ~06:23): o log das ações de aviso do admin (avisos-admin.jsonl, ramo emn-menores) segue a regra
+// do registro de descadastros: guarda quem fez, a ação, o código da conta afetada e a data, sem IP; fica pelo prazo da
+// conta, e as linhas da conta saem quando ela é excluída. Só o texto: o código fica no emn-menores.
+// Líder, 02/12, ~06:40, os dois casos que essa regra não cobria: a chave geral, "Apagar depois de 90 dias (Recommended)"
+// (as linhas sem conta afetada saem com mais de 90 dias); o admin excluído, "Trocar o login pelo código da conta
+// (Recommended)" (nas linhas em que ele agiu, o login dá lugar ao código da conta, e elas não são apagadas por isso).
+// Ajuste da coordenação (emn-menores 06e7011): a troca vale para qualquer conta excluída que aparece como quem agiu,
+// também o ex-admin rebaixado, e não só para admin (minimiza o dado; não muda a decisão).
+teste('privacidade: [menor 3] cita o registro das ações de quem administra nos avisos: sem IP, prazo da conta, apagado na exclusão', function (): void {
+    $corpo = pv_pagina_teste();
+    contem('<p><strong>Registro das ações de quem administra nos avisos.</strong> Quando quem administra liga ou desliga os seus avisos de novidades pelo painel, o site anota quem fez, a ação, o código da sua conta e a data, sem o endereço IP. Essas anotações ficam enquanto a conta existir e são apagadas quando ela é excluída. Quando quem administra liga ou desliga o envio dos avisos para o site inteiro, a anotação não tem conta afetada e é apagada depois de 90 dias. Se a conta de quem fez a ação for excluída, o usuário dela é trocado pelo código da conta, e as anotações não são apagadas por isso.</p>', $corpo, 'menor 3: o que o registro do painel guarda, sem IP, e os prazos');
+    $descadastros = strpos($corpo, '<strong>Registro de descadastros.</strong>');
+    $painel = strpos($corpo, '<strong>Registro das ações de quem administra nos avisos.</strong>');
+    $copias = strpos($corpo, '<strong>Cópias de segurança.</strong>');
+    verdadeiro(is_int($descadastros) && is_int($painel) && is_int($copias) && $descadastros < $painel && $painel < $copias, 'menor 3: o registro do painel vem logo depois do registro de descadastros');
+});
+
+teste('privacidade: [log do admin, 06:40] a chave geral sai depois de 90 dias; na conta excluída de quem agiu, o código da conta fica no lugar do usuário', function (): void {
+    $corpo = pv_pagina_teste();
+    contem('Essas anotações ficam enquanto a conta existir e são apagadas quando ela é excluída.', $corpo, '06:40: a regra da conta afetada continua igual');
+    contem('Quando quem administra liga ou desliga o envio dos avisos para o site inteiro, a anotação não tem conta afetada e é apagada depois de 90 dias.', $corpo, '06:40 (a): a chave geral, sem conta afetada, sai depois de 90 dias');
+    contem('Se a conta de quem fez a ação for excluída, o usuário dela é trocado pelo código da conta, e as anotações não são apagadas por isso.</p>', $corpo, '06:40 (b): qualquer conta excluída de quem agiu, o código da conta no lugar do usuário, sem apagar');
+});
+
+teste('privacidade: [menor 4] quem administra apaga as cópias de segurança à mão, em até 7 dias', function (): void {
+    $corpo = pv_pagina_teste();
+    contem('A cópia fica no servidor da hospedagem e, cifrada, no computador de quem administra. Quem administra o site apaga cada cópia à mão, em até 7 dias. Por isso, o e-mail de uma conta excluída ainda pode existir numa cópia até esse prazo.</p>', $corpo, 'menor 4: descarte à mão, em até 7 dias');
+    naoContem('Cada cópia é descartada em 7 dias.', $corpo, 'menor 4: a frase sem o descarte à mão sai');
 });

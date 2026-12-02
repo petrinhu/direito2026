@@ -1,0 +1,68 @@
+<?php
+declare(strict_types=1);
+
+if (!defined('D26_API')) {
+    http_response_code(404);
+    exit;
+}
+
+/**
+ * Texto da página pública de privacidade (EMN-F8), gerado de /var/tmp/em-b/f0/aviso-privacidade.md, parte
+ * "Texto a publicar", com as três mudanças da ordem do main (01/12). Marcadores em chaves são preenchidos em
+ * tempo de requisição por d26_privacidade_pagina: {NOME}, {CONTATO}, {DATA}. {PAÍS} e {PRAZO DO REGISTRO DE
+ * ACESSOS} ficam visíveis até o líder informar (D10).
+ */
+
+return <<<'HTML'
+<p>Versão 1, de {DATA}.</p>
+<h2>Em poucas palavras</h2>
+<ul>
+<li>O site guarda só o necessário para você entrar com segurança e para avisar as novidades.</li>
+<li>Seu progresso, suas respostas dos quizzes e suas preferências ficam só no seu navegador.</li>
+<li>Nada é vendido. Além de quem administra o site, só a hospedagem recebe os seus dados, para guardar o site e enviar os e-mails.</li>
+<li>Para parar de receber os avisos de novidades, use o link que vem em cada aviso.</li>
+</ul>
+<h2>Quem cuida dos seus dados</h2>
+<p>Quem cuida dos seus dados é {NOME}, que criou e administra o site, a mesma que aparece no rodapé depois que você entra. Na LGPD, ela é a controladora dos seus dados.</p>
+<p>Contato para qualquer pedido sobre os seus dados: {CONTATO}.</p>
+<h2>O que o site guarda, para quê e por quanto tempo</h2>
+<p><strong>Sua conta.</strong> Usuário, e-mail, senha, data de criação, data do último login, sua escolha sobre os avisos de novidades e dados de controle da conta, como a falha de um e-mail ou um bloqueio. A senha fica guardada embaralhada, de um jeito que não dá para ler. A conta serve para você entrar e receber os links de acesso e os avisos de novidades. Ela fica até ser excluída, a seu pedido ou por decisão de quem administra.</p>
+<p><strong>O que quem administra vê no painel.</strong> Seu usuário, seu e-mail, a data de criação, o último login, se a conta está ativa, se o convite já foi usado, se o último e-mail para você falhou, se há uma sessão sua aberta agora, quantos aparelhos confiáveis você tem, quantas vezes a conta foi usada em dois aparelhos ao mesmo tempo, se ela está bloqueada e se você recebe os avisos de novidades. O painel não mostra a sua senha nem o que você estuda.</p>
+<p><strong>Segurança do login.</strong></p>
+<ul>
+<li>A sessão, que é o login aberto, vale no máximo 12 horas e cai depois de 2 horas sem uso.</li>
+<li>O aparelho confiável vale 30 dias, até 5 aparelhos por conta. Ele evita que você tenha de esperar para entrar quando alguém erra a sua senha de outro lugar.</li>
+<li>As tentativas de login e os pedidos de "Esqueci a senha" saem em cerca de 24 horas. Enquanto isso, o seu endereço IP e o usuário digitado ficam guardados transformados em código. A senha digitada nunca é guardada.</li>
+<li>Se a conta for usada em dois aparelhos ao mesmo tempo, o site conta isso e avisa quem administra por e-mail, com o seu usuário e a hora. Esse e-mail fica na caixa de quem administra. Na 2ª vez, o site bloqueia a conta.</li>
+</ul>
+<p><strong>Registro de erros do servidor.</strong> Data e descrição técnica de cada erro. Quando alguém erra a senha de uma conta 10 vezes em 15 minutos, o registro anota o usuário dessa conta. Cada linha sai em cerca de 90 dias.</p>
+<p><strong>Registro dos envios de novidades.</strong> Para cada envio, o site guarda quantas contas receberam o aviso. Por 7 dias depois de cada envio, guarda também um código de cada conta que já recebeu, para não mandar o mesmo aviso duas vezes. O código é feito a partir do número interno da conta, nunca do e-mail nem do usuário.</p>
+<p><strong>Cópias de segurança.</strong> Antes de algumas atualizações, quem administra faz uma cópia do site e dos dados acima. A cópia fica no servidor da hospedagem e, cifrada, no computador de quem administra. Cada cópia é descartada em 7 dias. Por isso, o e-mail de uma conta excluída ainda pode existir numa cópia até esse prazo.</p>
+<p><strong>No seu navegador, sem ir ao servidor.</strong> Progresso e respostas dos quizzes, tema, Leitura ampliada, quadro de provas, escolhas do rádio, o recorde e a escolha de som do jogo Kelsen Jump, e marcas para não repetir avisos que você já viu. O botão "Apagar os dados guardados", no rodapé do site, apaga o progresso, as respostas, o tema, a Leitura ampliada e o que o jogo guarda. Para apagar também o quadro de provas e as escolhas do rádio, limpe os dados do site no seu navegador.</p>
+<h2>Por que o site pode usar esses dados</h2>
+<p>Legítimo interesse (LGPD, art. 7º, IX, e art. 10). O site existe para apoiar os estudos da turma e usa só o mínimo para funcionar com segurança e avisar o que mudou. A avaliação que mostra que isso respeita os seus direitos e as suas expectativas está registrada, e você pode pedir uma cópia pelo contato.</p>
+<h2>Avisos de novidades por e-mail</h2>
+<p>Toda conta recebe os avisos de novidades, até dizer que não quer. Uma conta que ainda não entrou no site só passa a receber depois do primeiro login. Você sai quando quiser, sem justificar e sem custo:</p>
+<ul>
+<li>pelo link no fim de cada aviso: ele abre uma página, você confirma e pronto, sem entrar no site;</li>
+<li>pela opção na página Trocar senha;</li>
+<li>ou pedindo a quem administra, por resposta ao e-mail ou pelo contato acima.</li>
+</ul>
+<p>A saída vale na hora, até para um envio que já começou. Cada aviso vai só para você, em texto simples, sem imagem e sem rastrear se você abriu ou clicou. Quem administra aprova cada envio antes de ele sair.</p>
+<h2>Com quem os dados são compartilhados</h2>
+<ul>
+<li><strong>Hostinger</strong>, a hospedagem do site: guarda os arquivos e os dados e envia os e-mails, seguindo as instruções de quem administra. Os servidores ficam em {PAÍS}. Como a maioria das hospedagens, ela também registra os acessos ao servidor (endereço IP, página pedida, data e navegador) e guarda esse registro por {PRAZO DO REGISTRO DE ACESSOS}. Quem administra pode baixar esse registro pelo painel da hospedagem e só o usa para conferir a segurança do site.</li>
+<li><strong>Rádio:</strong> se você ligar o rádio e confirmar, o seu navegador se conecta direto à emissora, que recebe o seu endereço IP. O site não manda nada a ela.</li>
+<li>Mais ninguém. O site não usa estatística de visitas, anúncio nem rastreamento.</li>
+</ul>
+<h2>Cookies</h2>
+<p>O site usa quatro cookies, todos necessários para o login e a segurança: o da sessão (até você sair ou fechar o navegador, e no máximo 12 horas), o que protege o formulário de entrada (até você fechar o navegador), o do aparelho confiável (30 dias) e o que explica, na tela de entrada, por que a sua sessão caiu (10 minutos). Nenhum é de estatística ou de propaganda, por isso o site não pede aceite de cookies.</p>
+<h2>Bloqueio automático</h2>
+<p>O bloqueio por uso em dois aparelhos ao mesmo tempo é decidido pelo próprio site. Você pode pedir que uma pessoa revise a decisão: quem administra confere e pode desbloquear (LGPD, art. 20).</p>
+<h2>Seus direitos</h2>
+<p>Você pode pedir, sem custo (LGPD, art. 18): saber se o site tem dados seus e receber uma cópia deles; corrigir um dado, como o e-mail; excluir a conta e os dados; saber com quem eles são compartilhados; e se opor a um uso dos seus dados. Na exclusão, o que estiver no registro de erros e nas cópias de segurança sai nos prazos acima. Peça pelo contato acima. A resposta vem em até 15 dias. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD), em www.gov.br/anpd.</p>
+<h2>Segurança</h2>
+<p>A senha é guardada embaralhada, a conexão com o site é cifrada, e os dados ficam numa parte do servidor que não se abre pela internet.</p>
+<h2>Mudanças neste aviso</h2>
+<p>Quando este aviso mudar em algo importante, a versão e a data no topo mudam, e a mudança aparece na página de Novidades do site.</p>
+HTML;

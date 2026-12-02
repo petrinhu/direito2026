@@ -47,6 +47,12 @@ import {
   tipoDoApp
 } from './apoio/pacotePublico';
 import { montarVersaoPublicada, lerNovidades, type ResultadoVersao } from './apoio/versaoPublicada';
+import {
+  arquivoTitularJs,
+  dataDaVersao,
+  lerFonteTitular,
+  NOME_ARQUIVO_TITULAR
+} from './apoio/titularPacote';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const RAIZ = resolve(AQUI, '..');
@@ -119,11 +125,26 @@ async function montarVersaoDoPacote(): Promise<ResultadoVersao<{ versao: string;
   return montada.ok ? { ok: true, valor: { versao, corpo: montada.valor } } : montada;
 }
 
+/** Titular, contato e data para app/privacidade-titular.js (EMN-F8). Lê só a fonte única; reprova sem inventar. */
+function montarTitularDoPacote(versao: string): ResultadoVersao<string> {
+  try {
+    const fonte = readFileSync(join(RAIZ, 'src/conteudo/sobre/autoria.ts'));
+    const historico = JSON.parse(
+      readFileSync(join(RAIZ, 'src/dados/versoes/historico.json'), 'utf-8')
+    ) as { versao: string; data: string }[];
+    const dados = { ...lerFonteTitular(fonte), data: dataDaVersao(historico, versao) };
+    return { ok: true, valor: arquivoTitularJs(dados) };
+  } catch (erro) {
+    return { ok: false, motivo: `titular da página de privacidade: ${mensagem(erro)}` };
+  }
+}
+
 function escreverPacote(
   webroot: readonly string[],
   app: readonly string[],
   versao: string,
-  versaoJson: string
+  versaoJson: string,
+  titularJs: string
 ): void {
   rmSync(join(SAIDA, 'webroot'), { recursive: true, force: true });
   rmSync(join(SAIDA, 'app'), { recursive: true, force: true });
@@ -150,6 +171,12 @@ function escreverPacote(
     tipo: tipoDoApp(VERSAO_PUBLICADA) ?? '',
     bytes: Buffer.byteLength(versaoJson, 'utf-8'),
     md5: createHash('md5').update(versaoJson).digest('hex')
+  };
+  writeFileSync(join(SAIDA, 'app', NOME_ARQUIVO_TITULAR), titularJs);
+  arquivos[NOME_ARQUIVO_TITULAR] = {
+    tipo: tipoDoApp(NOME_ARQUIVO_TITULAR) ?? '',
+    bytes: Buffer.byteLength(titularJs, 'utf-8'),
+    md5: createHash('md5').update(titularJs).digest('hex')
   };
   const manifesto = { versao, arquivos };
   writeFileSync(join(SAIDA, 'app', 'manifesto.json'), `${JSON.stringify(manifesto, null, 2)}\n`);
@@ -200,7 +227,10 @@ async function principal(): Promise<number> {
   const montada = await montarVersaoDoPacote();
   if (!montada.ok) return reprovar([montada.motivo], caminhos.length, 1);
 
-  escreverPacote(webroot, app, montada.valor.versao, montada.valor.corpo);
+  const titular = montarTitularDoPacote(montada.valor.versao);
+  if (!titular.ok) return reprovar([titular.motivo], caminhos.length, 1);
+
+  escreverPacote(webroot, app, montada.valor.versao, montada.valor.corpo, titular.valor);
 
   const escritosWebroot = existsSync(join(SAIDA, 'webroot'))
     ? listarArquivos(join(SAIDA, 'webroot'))

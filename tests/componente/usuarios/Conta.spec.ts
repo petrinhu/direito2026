@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import Conta from '@/ui/paginas/Conta.vue';
 import { CHAVE_SESSAO } from '@/app/chaves';
+import { CHAVE_AVISOS_NOVIDADES } from '@/app/restrito/avisosApi';
 import { ErroDeApi } from '@/app/restrito';
 import { criarSessaoGlobal, type Navegador } from '@/app/sessao/sessaoGlobal';
 
@@ -31,7 +32,15 @@ const navegadorFalso: Navegador = {
 function montar(cliente: ReturnType<typeof criarClienteFalso>) {
   const sessao = criarSessaoGlobal({ cliente, navegador: navegadorFalso });
   return mount(Conta, {
-    global: { provide: { [CHAVE_SESSAO]: sessao } },
+    global: {
+      provide: {
+        [CHAVE_SESSAO]: sessao,
+        [CHAVE_AVISOS_NOVIDADES]: {
+          ler: vi.fn(async () => ({ avisoNovidades: true, perguntado: true })),
+          definir: vi.fn(async () => undefined)
+        }
+      }
+    },
     attachTo: document.body
   });
 }

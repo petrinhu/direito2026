@@ -106,7 +106,7 @@ Crie a release, isto é, a versão nova com número próprio, só dentro do `pub
 **Data:** carga medida em 21/11; trava única da máquina em 23/11/2026, com a L-11 reformada.
 
 - Deixe os núcleos 0 e 1 livres para o sistema e para o Claude Code: rode todo trabalho pesado com `taskset -c 2-15`, dentro de `systemd-run --user --scope -p TasksMax=400 -p MemoryMax=6G`.
-- Trabalho pesado é vitest, vue-tsc, build, Playwright e a suíte PHP. Rode um por vez, dentro de `flock /var/tmp/pesado.trava`, a trava única da máquina (L-11; a publicação fura a fila e roda fora dela). Porque sete agentes testando ao mesmo tempo levaram a carga a 117 em 16 núcleos e esgotaram a memória (30 de 31 GB), e o sistema matou um processo de teste da publicação em curso.
+- Trabalho pesado é vitest, vue-tsc, build, Playwright e a suíte PHP. Rode um por vez, só por `~/.claude/bin/pesado --teto N -- <comando>`, que gerencia a trava única da máquina (L-11). É proibido `flock /var/tmp/pesado.trava` direto: os filhos herdam o descritor, e um servidor que sobra segura a trava (causa da trava presa de 01/12/2026). Porque sete agentes testando ao mesmo tempo levaram a carga a 117 em 16 núcleos e esgotaram a memória (30 de 31 GB), e o sistema matou um processo de teste da publicação em curso.
 - Espere sempre sem gasto, com o `flock` bloqueante ou o aviso de fim da própria ferramenta, e nunca com laço de espera, porque um `read -t 5 < /dev/zero` gira a 90% de um núcleo, já que `/dev/zero` responde na hora.
 
 ### A publicação

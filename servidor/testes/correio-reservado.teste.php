@@ -42,9 +42,11 @@ teste('robo-email F1: o predicado suprime os domínios reservados, com subdomín
 
 teste('robo-email F1: o predicado NÃO suprime domínios que só parecem reservados, nem endereço sem domínio', function (): void {
     $comuns = [
-        'ana@example.com.br', 'ana@myexample.com', 'ana@gmail.com', 'ana@teste.drpetrus.top',
+        // Só domínios do site (teste.drpetrus.top) ou parecidos montados sobre ele: nenhum domínio real no repositório.
+        'ana@example.com.teste.drpetrus.top', 'ana@myexample.teste.drpetrus.top', 'aluno@teste.drpetrus.top',
+        'ana@teste.drpetrus.top', 'ana@testexample.teste.drpetrus.top',
         'ana@example.com..', 'ana@ example.com', 'ana@example.com .br',
-        'ana@testexample.org', 'ana@invalid.com', 'ana@localhost.com',
+        'ana@invalid.teste.drpetrus.top', 'ana@localhost.teste.drpetrus.top',
         'ana', 'ana@', '', '@', 'example.com',
     ];
     foreach ($comuns as $destino) {

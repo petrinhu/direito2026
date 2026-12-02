@@ -565,6 +565,16 @@ gravar_ultimo_verde() {
 # (public/api e tests/e2e-portao) mudaram desde a última tag, a publicação exige o recibo verde delas. Sem
 # recibo, ou com recibo de outro conteúdo, recusa antes de qualquer escrita. A mensagem traz o comando.
 conferir_recibo_navegador() {
+  # Dispensa explícita e de uso único (decisão do líder de 01/12/2026, por AskUserQuestion, com quebra de lei
+  # nomeada). Vale só para a versão exata que o líder nomeou em CADERNO_DISPENSA_RECIBO_LIDER. Valor diferente
+  # da versão recusa; variável vazia ou ausente segue exigindo o recibo.
+  if [ -n "${CADERNO_DISPENSA_RECIBO_LIDER:-}" ]; then
+    if [ "$CADERNO_DISPENSA_RECIBO_LIDER" != "${VERSAO_NOVA:-}" ]; then
+      recusar "dispensa de recibo não confere com a versão"
+    fi
+    echo "publicar: recibo DISPENSADO pelo líder para v${VERSAO_NOVA} (decisão de 01/12/2026)" >&2
+    return 0
+  fi
   RECIBO_PASTA="$PASTA_PACOTES/recibos" bash "$RAIZ/scripts/apoio/recibo-navegador.sh" conferir ||
     recusar "recibo do teste de navegador não confere; nada foi publicado (comando na mensagem acima)"
 }

@@ -12,5 +12,6 @@ export const TEXTOS_AVISO_NOVIDADES = {
   confirmar: 'Confirmar',
   carregando: 'Carregando…',
   erro: 'Não foi possível salvar agora.',
+  erroLeitura: 'Não foi possível carregar sua preferência agora.',
   tentarDeNovo: 'Tentar de novo'
 } as const;

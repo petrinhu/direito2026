@@ -95,7 +95,7 @@ teste('privacidade: D10 com texto genérico (líder, 01/12): sem marcadores, e o
     naoContem('Esse registro pode guardar o endereço do link de descadastro quando alguém clica nele.', $r->corpo, 'frase repetida sai: a de 22:10 já diz que o registro guarda o link de descadastro (texto versão 2, item 9)');
     contem('Esse registro guarda o endereço completo de cada página aberta, inclusive o link de "parar de receber", que leva o número da conta e um código.', $r->corpo, 'registro de acessos guarda o link completo de descadastro (aprovado pelo líder, 22:10)');
     verdadeiro(!str_contains($r->corpo, '{PRAZO DAS CÓPIAS}'), 'o prazo das cópias (7 dias, D9) já está fechado');
-    contem('Cada cópia é descartada em 7 dias.', $r->corpo, 'prazo das cópias ratificado');
+    contem('Quem administra o site apaga cada cópia à mão, em até 7 dias.', $r->corpo, 'prazo das cópias ratificado (7 dias, D9), com o descarte à mão (líder, 02/12)');
 });
 
 teste('privacidade: só GET; POST responde 405', function (): void {
@@ -182,4 +182,10 @@ teste('privacidade: [menor 1] as medidas de segurança aparecem sem os números 
     foreach (['12 horas', ' 2 horas', '5 aparelhos', '10 vezes', '15 minutos'] as $numero) {
         naoContem($numero, $corpo, 'menor 1: número de limite de segurança fora do aviso');
     }
+});
+
+teste('privacidade: [menor 4] quem administra apaga as cópias de segurança à mão, em até 7 dias', function (): void {
+    $corpo = pv_pagina_teste();
+    contem('A cópia fica no servidor da hospedagem e, cifrada, no computador de quem administra. Quem administra o site apaga cada cópia à mão, em até 7 dias. Por isso, o e-mail de uma conta excluída ainda pode existir numa cópia até esse prazo.</p>', $corpo, 'menor 4: descarte à mão, em até 7 dias');
+    naoContem('Cada cópia é descartada em 7 dias.', $corpo, 'menor 4: a frase sem o descarte à mão sai');
 });

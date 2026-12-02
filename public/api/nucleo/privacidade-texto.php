@@ -14,7 +14,8 @@ if (!defined('D26_API')) {
  * EMN-TEXTO-PRIV2 (01/12): itens 1, 7, 9, 10, 11, 12 e 14 da revisão de privacidade, ratificados pelo líder em 02/12.
  * EMN-PRIV3 (02/12, decisões do líder): o registro de descadastros e a marca de conta excluída (I-4), conferidos no
  * código de novidades.php (a marca sai na faxina, depois de 7 dias). As medidas de segurança vão sem os números dos
- * limites (sessão, ociosidade, número de aparelhos, erros de senha); os prazos de guarda dos dados ficam.
+ * limites (sessão, ociosidade, número de aparelhos, erros de senha); os prazos de guarda dos dados ficam. As cópias de
+ * segurança são apagadas à mão por quem administra, em até 7 dias (decisão do líder, sem rotina automática).
  * A frase do controlador mantém o trecho "é {NOME}, que criou e administra o site," igual, byte a byte, porque é
  * esse trecho que d26_privacidade_pagina troca pelo nome ou pela forma genérica; sem ele, a página mostraria o
  * marcador cru.
@@ -46,7 +47,7 @@ return <<<'HTML'
 <p><strong>Registro de erros do servidor.</strong> Data e descrição técnica de cada erro. Quando alguém erra a senha de uma conta muitas vezes em pouco tempo, o registro anota o usuário dessa conta. Cada linha sai em cerca de 90 dias.</p>
 <p><strong>Registro dos envios de novidades.</strong> Para cada envio, o site guarda quantas contas receberam o aviso. Por 7 dias depois de cada envio, guarda também um código de cada conta que já recebeu, para não mandar o mesmo aviso duas vezes. O código é feito a partir do número interno da conta, nunca do e-mail nem do usuário.</p>
 <p><strong>Registro de descadastros.</strong> Cada vez que você escolhe receber ou não os avisos de novidades, o site anota um código da sua conta, a data, por qual caminho e qual foi a escolha. O código é feito a partir do número interno da conta, nunca do e-mail nem do usuário, e o registro não guarda o seu e-mail. Ele serve para que a sua saída continue valendo mesmo que o site precise voltar a uma cópia de segurança. Essas anotações ficam enquanto a conta existir. Quando a conta é excluída, as anotações dela são apagadas, e fica só uma marca de conta excluída, com o código e a data. Essa marca serve para a conta excluída não voltar com uma cópia de segurança e fica 7 dias, o mesmo prazo das cópias de segurança.</p>
-<p><strong>Cópias de segurança.</strong> Antes de algumas atualizações, quem administra faz uma cópia do site e dos dados acima. A cópia fica no servidor da hospedagem e, cifrada, no computador de quem administra. Cada cópia é descartada em 7 dias. Por isso, o e-mail de uma conta excluída ainda pode existir numa cópia até esse prazo.</p>
+<p><strong>Cópias de segurança.</strong> Antes de algumas atualizações, quem administra faz uma cópia do site e dos dados acima. A cópia fica no servidor da hospedagem e, cifrada, no computador de quem administra. Quem administra o site apaga cada cópia à mão, em até 7 dias. Por isso, o e-mail de uma conta excluída ainda pode existir numa cópia até esse prazo.</p>
 <p><strong>No seu navegador, sem ir ao servidor.</strong> Progresso e respostas dos quizzes, tema, Leitura ampliada, quadro de provas, escolhas do rádio, o recorde e a escolha de som do jogo Kelsen Jump, e marcas para não repetir avisos que você já viu. O botão "Apagar os dados guardados", no rodapé do site, apaga o progresso, as respostas, o tema, a Leitura ampliada e o que o jogo guarda. Para apagar também o quadro de provas e as escolhas do rádio, limpe os dados do site no seu navegador.</p>
 <h2>Por que o site pode usar esses dados</h2>
 <p><strong>Sua conta.</strong> Execução do serviço (LGPD, art. 7º, V): a conta é necessária para você entrar no site e receber os links de acesso.</p>

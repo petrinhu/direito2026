@@ -364,7 +364,7 @@ function d26_novidades_faxina_excluidas(string $priv, int $agora): void
 }
 
 /**
- * Arquivo do log de auditoria das ações de aviso do admin (EMN-AUD). Só acréscimo, modo 600, dentro do privado.
+ * Arquivo do log de auditoria das ações de aviso do admin (EMN-AUD). Acréscimo pelas ações do admin, reescrita só pelas regras de exclusão e de prazo (R1 a R3), modo 600, dentro do privado.
  * Nunca guarda IP: quem chama grava só quem agiu, o quê e quando (d26_avisos_admin_registrar).
  */
 const D26_AVISOS_ADMIN_REGISTRO = 'avisos-admin.jsonl';

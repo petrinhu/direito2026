@@ -17,6 +17,14 @@ PADRAO='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
 # (decisão do líder, "robô sem e-mail", 01/12), e o portão precisa aceitá-los sem afrouxar a privacidade.
 PERMITIDOS='@([a-z0-9-]+\.)*(example\.(com|org|net)|test|example|invalid|localhost)$|@([a-z0-9-]+\.)*teste\.drpetrus\.top$|^nao-responda@drpetrus\.top$|^contato@drpetrus\.top$'
 
+# Exceção pontual (EMN, 01/12): o teste do predicado de domínio reservado PRECISA de nomes que parecem
+# reais e NÃO são recusados (mylocal.com, myonion.com, onions.org, localhost2.br...) e de domínios reservados
+# que não estão na lista acima (.local, home.arpa, .onion). Trocá-los por .test os faria recusados e
+# tiraria o teste do lado "não recusa". Só este arquivo, e só estes domínios exatos, passam a valer.
+# Qualquer outro endereço no arquivo continua barrado.
+EXCECAO_ARQUIVO='servidor/testes/correio-reservado.teste.php'
+EXCECAO_DOMINIOS='@(foo\.local|sub\.foo\.local|home\.arpa|sub\.home\.arpa|myhome\.arpa|home\.arpa\.br|a\.b\.onion|foo\.onion|myonion\.com|onions\.org|mylocal\.com|localhost2\.br)$'
+
 encontrados=0
 analisados=0
 falharam=0
@@ -31,7 +39,11 @@ while IFS= read -r -d '' arquivo; do
   analisados=$((analisados + 1))
   # grep -c com zero sai 1: por isso o `|| true`, e o VALOR é testado abaixo (L-45).
   # -i na lista: domínio de e-mail não diferencia maiúsculas (Example.com é example.com).
-  fora=$(grep -aEo "$PADRAO" "$caminho" | grep -aEvic "$PERMITIDOS" || true)
+  permitidos_arquivo="$PERMITIDOS"
+  if [ "$arquivo" = "$EXCECAO_ARQUIVO" ]; then
+    permitidos_arquivo="$PERMITIDOS|$EXCECAO_DOMINIOS"
+  fi
+  fora=$(grep -aEo "$PADRAO" "$caminho" | grep -aEvic "$permitidos_arquivo" || true)
   if [ "${fora:-0}" -gt 0 ]; then
     falharam=$((falharam + 1))
     echo "endereço fora da lista em: $arquivo"

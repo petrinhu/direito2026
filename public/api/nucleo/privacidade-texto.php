@@ -18,8 +18,8 @@ if (!defined('D26_API')) {
  * segurança são apagadas à mão por quem administra, em até 7 dias (decisão do líder, sem rotina automática). Log do
  * admin (avisos-admin.jsonl): linhas da conta afetada apagadas na exclusão, sem marca (~06:23); da chave geral, depois
  * de 90 dias; quem agiu, se a conta for excluída, vira o código da conta (~06:40). EMN-CISO4-TEXTO (02/12, N-14 da 4ª
- * revisão do CISO, a ratificar pelo líder): 7 e 90 dias são piso (a faxina roda só no login do admin ou num envio), o
- * registro de envios segue o texto ratificado de publicacao.md:472, e "Seus direitos" cita o que fica na exclusão.
+ * revisão do CISO, aprovado pelo líder em 02/12, "Aprovo (Recommended)"): 7 e 90 dias são piso (a faxina roda só no
+ * login do admin ou num envio), o registro de envios segue publicacao.md:472, e "Seus direitos" cita o que fica na exclusão.
  * A frase do controlador mantém "é {NOME}, que criou e administra o site," byte a byte (d26_privacidade_pagina o troca).
  */
 

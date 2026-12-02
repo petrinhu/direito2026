@@ -216,7 +216,7 @@ teste('privacidade: [menor 4] quem administra apaga as cópias de segurança à 
 
 // N-14 da 4ª revisão do CISO (02/12/2026), um teste por subitem pedido, como acima. A faxina dos registros (envios,
 // marca de conta excluída e chave geral do log do painel) só roda no login de quem administra ou num envio, então
-// 7 e 90 dias são piso, e não prazo exato. Texto a ratificar pelo líder.
+// 7 e 90 dias são piso, e não prazo exato. Texto aprovado pelo líder em 02/12/2026: "Aprovo (Recommended)".
 
 teste('privacidade: [N-14 d] o registro dos envios segue o texto ratificado do runbook: códigos durante o envio e por 7 dias depois do último toque', function (): void {
     $corpo = pv_pagina_teste();

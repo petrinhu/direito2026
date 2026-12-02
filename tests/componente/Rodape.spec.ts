@@ -119,9 +119,18 @@ describe('Rodape', () => {
     expect(link.text()).toContain('(abre em nova aba)');
   });
 
-  it('o alt do logo é "Caderno de Direito" (decisão do líder, 21/11/2026)', () => {
+  it('o logo tem alt vazio, para o leitor de tela não ler o nome duas vezes (decisão do líder, 02/12/2026)', () => {
     const wrapper = mount(Rodape, { props: montarProps() });
-    expect(wrapper.find('img.rodape__logo').attributes('alt')).toBe('Caderno de Direito');
+    const img = wrapper.find('img.rodape__logo');
+    expect(img.exists()).toBe(true);
+    expect(img.attributes('alt')).toBe('');
+  });
+
+  it('o link de oferecimento continua com nome acessível, mesmo com o logo de alt vazio', () => {
+    const wrapper = mount(Rodape, { props: montarProps() });
+    const link = wrapper.get('a.rodape__link-oferecimento');
+    expect(link.text()).toContain('Caderno de Direito é um oferecimento de drpetrus.top');
+    expect(link.text()).toContain('(abre em nova aba)');
   });
 
   it('o link do nome tem contorno de foco visível no próprio estilo do componente', () => {

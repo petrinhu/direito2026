@@ -604,7 +604,7 @@ function d26_contas_mutar(string $priv, string $login, callable $fn): string
         false
     );
     if ($excluida !== null) {
-        d26_aviso_registrar_exclusao($priv, $excluida);
+        d26_aviso_excluir_conta($priv, $excluida);
     }
     return $r;
 }
@@ -896,6 +896,7 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
             }
             if ($acao === 'avisos-geral') {
                 // SEG2 (5): a chave geral é gravada só depois de o ator passar na revalidação, sob esta trava.
+                d26_avisos_admin_registrar($priv, (string) $ator['usuario'], 'avisos-geral', null, $geral === true);
                 d26_novidades_geral_gravar($priv, $geral === true);
                 return 'ok';
             }
@@ -1002,6 +1003,11 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
                 $d = $original;
                 return 'ultimo-admin';
             }
+            if (in_array($acao, ['avisos-ligar', 'avisos-desligar'], true)) {
+                // EMN-AUD: log de auditoria da ação do admin, sem IP (quem, o quê, quando).
+                // O alvo entra como código do uid (nunca o login): o log não guarda nome de aluno.
+                d26_avisos_admin_registrar($priv, (string) $ator['usuario'], $acao, d26_aviso_codigo_uid($us[$i]['uid'] ?? null), $acao === 'avisos-ligar');
+            }
             $d['usuarios'] = $us;
             return 'ok';
         },
@@ -1010,7 +1016,7 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
     );
     if ($resultado === 'ok') {
         foreach ($excluidas as $ex) { // N-6: depois da gravação do usuarios.json
-            d26_aviso_registrar_exclusao($priv, $ex);
+            d26_aviso_excluir_conta($priv, $ex);
         }
     }
     return $resultado;

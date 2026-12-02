@@ -136,7 +136,7 @@ function d26_admin_cli_remover(string $priv, string $login): string
         false
     );
     if ($resultado === 'ok' && $removida !== null) {
-        d26_aviso_registrar_exclusao($priv, $removida); // N-6: depois da gravação do usuarios.json
+        d26_aviso_excluir_conta($priv, $removida); // N-6: depois da gravação do usuarios.json
     }
     return $resultado;
 }

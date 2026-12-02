@@ -211,17 +211,33 @@ function d26_aviso_registrar(string $priv, array $conta, bool $ligado, string $c
  */
 function d26_aviso_registro_reescrever(string $priv, callable $sai, ?string $acrescentar = null): void
 {
-    $arquivo = $priv . '/' . D26_DESCADASTROS_REGISTRO;
+    d26_log_reescrever($priv, D26_DESCADASTROS_REGISTRO, static function (?array $d, string $linha) use ($sai): ?string {
+        return $sai($d) ? null : $linha;
+    }, $acrescentar);
+}
+
+/**
+ * Reescreve um registro de log do privado (descadastros ou avisos do admin) linha a linha, sob a trava do usuarios.json
+ * (a mesma que as gravações do log usam), com temporário e rename. $fn recebe cada linha decodificada (array, ou null
+ * se não lê como JSON) e a linha crua, e devolve a linha a manter (talvez reescrita, no mesmo formato), ou null para
+ * apagá-la. Linha que não se altera fica byte a byte igual, e nada é gravado se nada mudou. Não é reentrante: quem
+ * chama não pode ter a trava do usuarios.json tomada.
+ *
+ * @param callable(array<string, mixed>|null, string): ?string $fn
+ */
+function d26_log_reescrever(string $priv, string $nome, callable $fn, ?string $acrescentar = null): void
+{
+    $arquivo = $priv . '/' . $nome;
     $trava = d26_travar(d26_contas_arquivo($priv));
     try {
         if (file_exists($arquivo) && !is_file($arquivo)) {
-            throw new D26Indisponivel('o registro de mudanças do aviso não é um arquivo comum');
+            throw new D26Indisponivel('o registro ' . $nome . ' não é um arquivo comum');
         }
         $texto = '';
         if (is_file($arquivo)) {
             $lido = @file_get_contents($arquivo);
             if ($lido === false) {
-                throw new D26Indisponivel('falha ao ler o registro de mudanças do aviso');
+                throw new D26Indisponivel('falha ao ler o registro ' . $nome);
             }
             $texto = $lido;
         }
@@ -234,11 +250,15 @@ function d26_aviso_registro_reescrever(string $priv, callable $sai, ?string $acr
         $mudou = false;
         foreach ($linhas as $linha) {
             $d = json_decode($linha, true, 512);
-            if ($sai(is_array($d) ? $d : null)) {
+            $nova = $fn(is_array($d) ? $d : null, $linha);
+            if ($nova === null) {
                 $mudou = true;
                 continue;
             }
-            $novas[] = $linha;
+            if ($nova !== $linha) {
+                $mudou = true;
+            }
+            $novas[] = $nova;
         }
         if ($acrescentar !== null) {
             $novas[] = $acrescentar;
@@ -280,6 +300,53 @@ function d26_aviso_registrar_exclusao(string $priv, array $conta): void
 }
 
 /**
+ * Log de avisos do admin (EMN-AUD) na exclusão de uma conta, sem marca de 7 dias:
+ * - R1: apaga TODAS as linhas em que ela é o alvo (o código do uid);
+ * - R2: troca o login dela pelo código do uid nas linhas em que ela é quem agiu, seja admin, ex-admin rebaixado ou
+ *   aluno (minimiza o dado). Não apaga.
+ * Conta sem uid no formato não tem código: nada é apagado nem trocado (a linha da chave geral não tem alvo e não casa).
+ *
+ * @param array<string, mixed> $conta
+ */
+function d26_avisos_admin_excluida(string $priv, array $conta): void
+{
+    $codigo = d26_aviso_codigo_uid($conta['uid'] ?? null);
+    if ($codigo === null) {
+        return;
+    }
+    $login = (string) ($conta['usuario'] ?? '');
+    d26_log_reescrever($priv, D26_AVISOS_ADMIN_REGISTRO, static function (?array $d, string $linha) use ($codigo, $login): ?string {
+        if ($d === null) {
+            return $linha;
+        }
+        if (($d['alvo'] ?? null) === $codigo) {
+            return null;
+        }
+        if ($login !== '' && ($d['quem'] ?? null) === $login) {
+            $d['quem'] = $codigo;
+            return json_encode($d, JSON_THROW_ON_ERROR);
+        }
+        return $linha;
+    });
+}
+
+/**
+ * Rotina ÚNICA dos dois caminhos de exclusão (contas.php, d26_contas_mutar e d26_admin_agir): o registro de descadastros
+ * (I-2, I-4) e o log de avisos do admin (EMN-AUD). Chamada DEPOIS da gravação do usuarios.json e fora da trava dele.
+ * Se o primeiro falhar, o segundo roda mesmo assim, e a falha do primeiro sobe depois.
+ *
+ * @param array<string, mixed> $conta
+ */
+function d26_aviso_excluir_conta(string $priv, array $conta): void
+{
+    try {
+        d26_aviso_registrar_exclusao($priv, $conta);
+    } finally {
+        d26_avisos_admin_excluida($priv, $conta);
+    }
+}
+
+/**
  * I-4: faxina do registro. Apaga só as linhas "excluida" com data mais antiga que o prazo das cópias (D26_COPIAS_SEGURANCA_S).
  * A mudança de cada conta viva fica sempre, e linha sem data legível também fica (falha fechada). Sob a trava do
  * usuarios.json, como a exclusão. Roda no login do admin e no --enviar, sem depender da pasta de envios.
@@ -296,12 +363,21 @@ function d26_novidades_faxina_excluidas(string $priv, int $agora): void
     });
 }
 
-/** Acrescenta uma linha ao registro de mudanças (modo 600, só acréscimo). Falha lança D26Indisponivel. */
-function d26_aviso_acrescentar(string $priv, string $linha): void
+/**
+ * Arquivo do log de auditoria das ações de aviso do admin (EMN-AUD). Acréscimo pelas ações do admin, reescrita só pelas regras de exclusão e de prazo (R1 a R3), modo 600, dentro do privado.
+ * Nunca guarda IP: quem chama grava só quem agiu, o quê e quando (d26_avisos_admin_registrar).
+ */
+const D26_AVISOS_ADMIN_REGISTRO = 'avisos-admin.jsonl';
+
+/**
+ * Acrescenta uma linha ao registro de mudanças (modo 600, só acréscimo). Falha lança D26Indisponivel.
+ * $arquivo é o nome dentro do privado; por padrão, o registro de descadastros.
+ */
+function d26_aviso_acrescentar(string $priv, string $linha, string $arquivo = D26_DESCADASTROS_REGISTRO): void
 {
     $antiga = umask(0077);
     try {
-        $h = @fopen($priv . '/' . D26_DESCADASTROS_REGISTRO, 'ab');
+        $h = @fopen($priv . '/' . $arquivo, 'ab');
         if ($h === false) {
             throw new D26Indisponivel('falha ao abrir o registro de mudanças do aviso');
         }
@@ -331,6 +407,18 @@ function d26_novidades_geral_gravar(string $priv, bool $ligado): void
     } finally {
         d26_destravar($trava);
     }
+}
+
+/**
+ * Log de auditoria de uma ação de aviso do admin (EMN-AUD): quem agiu (login do admin), o quê (ação, alvo e estado
+ * novo) e quando. NUNCA o IP do cliente: esta função não recebe IP, e o log não tem campo para ele.
+ */
+function d26_avisos_admin_registrar(string $priv, string $quem, string $acao, ?string $alvo, bool $ligado): void
+{
+    d26_aviso_acrescentar($priv, json_encode(
+        ['quem' => $quem, 'quando' => gmdate('c'), 'acao' => $acao, 'alvo' => $alvo, 'ligado' => $ligado],
+        JSON_THROW_ON_ERROR
+    ) . "\n", D26_AVISOS_ADMIN_REGISTRO);
 }
 
 const D26_NOVIDADES_REGISTRO_S = 7 * 86400;
@@ -415,6 +503,29 @@ function d26_novidades_podar(array $registros, int $agora): array
 }
 
 /**
+ * Prazo das linhas da chave geral no log de avisos do admin (EMN-AUD, R3). Só essas linhas (sem alvo) têm prazo fixo;
+ * as das contas saem pelas regras de exclusão (R1 e R2), não por tempo.
+ */
+const D26_AVISOS_GERAL_PRAZO_S = 90 * 86400;
+
+/**
+ * EMN-AUD R3: faxina do log de avisos do admin. Apaga só as linhas da chave geral (acao avisos-geral, sem alvo) com
+ * "quando" mais antigo que o prazo (estritamente: 90 dias exatos ficam). Linha ilegível e linha de conta ficam.
+ * Roda no login do admin e no --enviar, pela mesma rotina de reescrita sob a trava do usuarios.json.
+ */
+function d26_avisos_admin_faxina(string $priv, int $agora): void
+{
+    $limite = $agora - D26_AVISOS_GERAL_PRAZO_S;
+    d26_log_reescrever($priv, D26_AVISOS_ADMIN_REGISTRO, static function (?array $d, string $linha) use ($limite): ?string {
+        if ($d === null || ($d['acao'] ?? null) !== 'avisos-geral' || ($d['alvo'] ?? null) !== null) {
+            return $linha;
+        }
+        $t = strtotime((string) ($d['quando'] ?? ''));
+        return ($t !== false && $t < $limite) ? null : $linha;
+    });
+}
+
+/**
  * SEG2 (8c): faxina dos registros com fim há mais de 7 dias, também no login do admin (sem o CLI). Best effort:
  * qualquer falha vai para erros.log e não derruba o login.
  */
@@ -433,6 +544,11 @@ function d26_novidades_faxina_login(string $priv, int $agora): void
         d26_novidades_faxina_excluidas($priv, $agora);
     } catch (Throwable $e) {
         d26_log_erro_em($priv, 'novidades', 'faxina-excluidas-login-' . $e::class);
+    }
+    try {
+        d26_avisos_admin_faxina($priv, $agora); // EMN-AUD R3: a chave geral de mais de 90 dias
+    } catch (Throwable $e) {
+        d26_log_erro_em($priv, 'novidades', 'faxina-avisos-login-' . $e::class);
     }
 }
 

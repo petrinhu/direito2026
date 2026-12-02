@@ -319,6 +319,24 @@ teste('avisar-novidades: primeiro envio leva a frase (d); depois do envio comple
     igual([false], $flags, 'envio seguinte');
 }, false);
 
+teste('avisar-novidades [LIGAR-F8]: a montadora recebe o link da página de privacidade (D26_ORIGEM), e o 1º envio o leva', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $links = [];
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas, [
+        'montadora' => static function (array $dados) use (&$links): array {
+            $links[] = ['primeiro' => $dados['primeiroEnvio'], 'link' => $dados['linkAviso']];
+            return ['destinatario' => $dados['destinatario'], 'assunto' => 'x', 'corpo' => 'c', 'cabecalhos' => []];
+        },
+    ]);
+    $hash = d26_avisar_simular($base)['hash'];
+    d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual(D26_ORIGEM . '/api/privacidade.php', $links[0]['link'] ?? null, 'o 1º envio leva o link da privacidade');
+    igual(true, $links[0]['primeiro'] ?? null, 'o link vai junto com o 1º envio');
+}, false);
+
 teste('avisar-novidades: somente-admin não grava registro nem ultimo.json, e não consome o 1º envio dos alunos', function (): void {
     $priv = dirTemporario() . '/privado';
     mkdir($priv, 0700, true);

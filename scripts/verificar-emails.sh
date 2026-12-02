@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Portão de e-mail (EM-B1, plano-sessao-unica.md 8.1.1; L-36): nenhum endereço de e-mail nos arquivos
-# rastreados fora da lista permitida (example.com, example.org, nao-responda@drpetrus.top e
-# contato@drpetrus.top, este último por ordem do líder, item 90 da ratificação de 13/11). Varre
+# rastreados fora da lista permitida (domínios de teste reservados, ver PERMITIDOS abaixo;
+# nao-responda@drpetrus.top e contato@drpetrus.top, este último por ordem do líder, item 90 da ratificação de 13/11). Varre
 # SOMENTE os arquivos de `git ls-files` da raiz dada, e imprime encontrados/analisados/falharam SEMPRE.
 # Uso: verificar-emails.sh [raiz-do-repositorio]   (sem argumento: a raiz deste repositório)
 # Sai com 1 se algum arquivo tiver endereço fora da lista, se algum arquivo não puder ser lido, ou se
@@ -11,7 +11,11 @@ set -uo pipefail
 
 RAIZ="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 PADRAO='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
-PERMITIDOS='@(example\.com|example\.org)$|^nao-responda@drpetrus\.top$|^contato@drpetrus\.top$'
+# Domínios de teste, liberados por RFC 2606/6761 (example.com/net/org, *.test, *.example, *.invalid,
+# localhost), com subdomínios, e o subdomínio de teste do site (teste.drpetrus.top). Nenhum domínio real
+# de provedor: gmail.com e parecidos continuam barrados. Motivo: os fixtures de teste usam esses domínios
+# (decisão do líder, "robô sem e-mail", 01/12), e o portão precisa aceitá-los sem afrouxar a privacidade.
+PERMITIDOS='@([a-z0-9-]+\.)*(example\.(com|org|net)|test|example|invalid|localhost)$|@([a-z0-9-]+\.)*teste\.drpetrus\.top$|^nao-responda@drpetrus\.top$|^contato@drpetrus\.top$'
 
 encontrados=0
 analisados=0

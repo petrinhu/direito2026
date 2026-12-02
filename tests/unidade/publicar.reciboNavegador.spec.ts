@@ -63,17 +63,10 @@ function commit(mensagem: string): void {
   git('commit', '-q', '-m', mensagem);
 }
 
-/** Ambiente do filho sem a dispensa do líder, para ela não vazar para os testes de recibo. */
-function ambienteSemDispensa(): Record<string, string | undefined> {
-  const ambiente: Record<string, string | undefined> = { ...process.env, RECIBO_PASTA: pasta };
-  delete ambiente.CADERNO_DISPENSA_RECIBO_LIDER;
-  return ambiente;
-}
-
 function script(modo: string): { status: number | null; saida: string } {
   const r = spawnSync('bash', [join(repo, 'scripts/apoio/recibo-navegador.sh'), modo], {
     encoding: 'utf-8',
-    env: ambienteSemDispensa()
+    env: { ...process.env, RECIBO_PASTA: pasta }
   });
   return { status: r.status, saida: `${r.stdout}${r.stderr}` };
 }
@@ -193,7 +186,7 @@ describe('publicar exige o recibo (ponto de chamada)', () => {
             'echo passou'
           ].join('\n')
         ],
-        { encoding: 'utf-8', env: ambienteSemDispensa() }
+        { encoding: 'utf-8', env: { ...process.env, RECIBO_PASTA: pasta } }
       );
       return { status: r.status, saida: `${r.stdout}${r.stderr}` };
     };
@@ -212,65 +205,6 @@ describe('publicar exige o recibo (ponto de chamada)', () => {
     expect(posRecibo).toBeGreaterThan(-1);
     expect(posRecibo).toBeLessThan(principal.indexOf('marcar_em_andamento'));
     expect(posRecibo).toBeLessThan(principal.indexOf('preparar_clone'));
-  });
-});
-
-describe('dispensa do líder de uso único (CADERNO_DISPENSA_RECIBO_LIDER, 01/12/2026)', () => {
-  const corpoDaFuncao = (): string =>
-    PUBLICAR.match(/^conferir_recibo_navegador\(\) \{[\s\S]*?^\}/m)?.[0] ?? '';
-
-  /** Roda a função de verdade, com a versão e a dispensa dadas; o recibo fica ausente de propósito. */
-  function chamarComDispensa(
-    versao: string,
-    dispensa: string | undefined
-  ): { status: number | null; saida: string } {
-    escrever('public/api/convite.php', '<?php // v2');
-    commit('mudança na API sem recibo');
-    const ambiente: Record<string, string | undefined> = { ...process.env, RECIBO_PASTA: pasta };
-    delete ambiente.CADERNO_DISPENSA_RECIBO_LIDER;
-    if (dispensa !== undefined) ambiente.CADERNO_DISPENSA_RECIBO_LIDER = dispensa;
-    const r = spawnSync(
-      'bash',
-      [
-        '-c',
-        [
-          'set -euo pipefail',
-          'recusar() { echo "publicar: RECUSADO: $*" >&2; exit 1; }',
-          `RAIZ='${repo}'`,
-          `PASTA_PACOTES='${tmp}'`,
-          `VERSAO_NOVA='${versao}'`,
-          corpoDaFuncao(),
-          'conferir_recibo_navegador',
-          'echo passou'
-        ].join('\n')
-      ],
-      { encoding: 'utf-8', env: ambiente }
-    );
-    return { status: r.status, saida: `${r.stdout}${r.stderr}` };
-  }
-
-  it('dispensa com a versão certa: passa sem recibo e diz que foi dispensado', () => {
-    expect(corpoDaFuncao(), 'conferir_recibo_navegador precisa existir em publicar.sh').not.toBe(
-      ''
-    );
-    const r = chamarComDispensa('1.18.41.44', '1.18.41.44');
-    expect(r.status, r.saida).toBe(0);
-    expect(r.saida).toContain('recibo DISPENSADO pelo líder para v1.18.41.44');
-    expect(r.saida).toContain('passou');
-  });
-
-  it('dispensa com versão diferente da publicada: recusa', () => {
-    const r = chamarComDispensa('1.18.41.44', '1.18.41.43');
-    expect(r.status).toBe(1);
-    expect(r.saida).toContain('dispensa de recibo não confere com a versão');
-    expect(r.saida).not.toContain('passou');
-  });
-
-  it('variável ausente: segue exigindo o recibo e recusa sem ele', () => {
-    const r = chamarComDispensa('1.18.41.44', undefined);
-    expect(r.status).toBe(1);
-    expect(r.saida).toContain('recibo do teste de navegador não confere');
-    expect(r.saida).not.toContain('DISPENSADO');
   });
 });
 

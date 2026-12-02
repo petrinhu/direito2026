@@ -298,7 +298,7 @@ function d26_avisar_enviar(array $o): array
                 'itens' => $p['corpo']['itens'],
                 'primeiroEnvio' => $p['ultimo'] === null,
                 'linkSair' => ($o['linkSair'])($alvo['uid'], $alvo['login']),
-                'linkAviso' => null, // LIGAR-F8: link da página pública de privacidade, depois da F8
+                'linkAviso' => D26_ORIGEM . '/api/privacidade.php', // LIGAR-F8: a montadora só usa no 1º envio
             ]);
             ($o['enviar'])($msg);
         } catch (Throwable $e) {

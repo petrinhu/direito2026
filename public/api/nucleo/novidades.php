@@ -13,8 +13,10 @@ if (!defined('D26_API')) {
  * - O token é DERIVADO: `uid.HMAC-SHA256(chave, uid)`, com a chave em PRIV/novidades.chave. Não é guardado
  *   na conta, por isso nunca sai em d26_conta_publica nem na listagem. Estável entre envios.
  * - Girar a chave invalida todo token já emitido (falha fechada para os links entregues).
- * - A chave nasce SÓ se ausente, sob trava, com modo 600 desde a criação. Arquivo corrompido é
- *   D26Indisponivel, nunca regenerado (regenerar mataria os links já entregues).
+ * - Ler a chave NUNCA a cria: o endpoint público só lê (ausente ou malformada é D26Indisponivel). A criação
+ *   é d26_novidades_chave_criar, explícita, usada só pelo CLI e pelo admin, sob trava, com modo 600 desde a
+ *   criação. Arquivo corrompido nunca é regenerado (regenerar mataria os links já entregues); uma restauração
+ *   sem a chave, se fosse regenerada em silêncio, quebraria todo link entregue.
  * - Chave geral ausente, corrompida ou com valor que não seja `true` vale DESLIGADA (falha fechada para o envio).
  *
  * Depende de contas.php (d26_contas_mutar) e de armazenamento.php (d26_ler_json, d26_travar, d26_escrever_atomico).
@@ -50,10 +52,17 @@ function d26_novidades_chave_gravar(string $arquivo, string $chave): void
     }
 }
 
-/**
- * Chave do token. Cria SÓ se ausente (sob trava, com releitura dentro dela); existente, confere o formato.
- */
+/** Chave do token, só leitura. Ausente ou malformada é D26Indisponivel: nunca se cria por leitura (I1). */
 function d26_novidades_chave(string $priv): string
+{
+    return d26_novidades_chave_lida(d26_novidades_chave_arquivo($priv));
+}
+
+/**
+ * Cria a chave SÓ se ausente (sob trava, com releitura dentro dela) e devolve a existente se já houver.
+ * Chamada explícita, do CLI e do admin: o endpoint público nunca chama esta função.
+ */
+function d26_novidades_chave_criar(string $priv): string
 {
     $arquivo = d26_novidades_chave_arquivo($priv);
     if (is_file($arquivo)) {

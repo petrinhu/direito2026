@@ -37,6 +37,7 @@ function npDuasContas(): array
     $a = Ambiente::novo();
     $a->semearUsuario('ana', 'SenhaAnaTeste1', false, false);
     $a->semearUsuario('bia', 'SenhaBiaTeste1', false, false);
+    d26_novidades_chave_criar($a->priv);
     d26_novidades_preferencia($a->priv, 'ana', true);
     $ana = npConta($a, 'ana');
     $bia = npConta($a, 'bia');
@@ -192,5 +193,36 @@ teste('novidades-parar: F2.10 descadastro válido nunca leva 429: 31 POST válid
         igual(200, $r->status, "POST válido $i do mesmo IP");
     }
     verdadeiro(!npLigado($a, 'ana'), 'continua desligado');
+    $a->parar();
+}, false);
+
+teste('novidades-parar: F2.11 chave ausente: POST com token bem formado dá 503, não cria a chave e registra em erros.log sem uid nem token (I1)', function (): void {
+    $a = Ambiente::novo();
+    $a->semearUsuario('ana', 'SenhaAnaTeste1', false, false);
+    d26_novidades_preferencia($a->priv, 'ana', true);
+    $ana = npConta($a, 'ana');
+    $token = $ana['uid'] . '.' . str_repeat('c', 64);
+    $r = $a->cliente()->post(npLink($ana['uid'], $token), '', NP_NAVEGACAO);
+    igual(503, $r->status, 'chave ausente responde 503');
+    verdadeiro(!is_file($a->priv . '/novidades.chave'), 'o endpoint público não cria a chave');
+    verdadeiro(npLigado($a, 'ana'), 'nada muda na conta');
+    $log = (string) @file_get_contents($a->priv . '/erros.log');
+    contem('novidades-parar', $log, 'o registro vai ao erros.log');
+    naoContem($ana['uid'], $log, 'o log não leva o uid');
+    naoContem($token, $log, 'o log não leva o token');
+    $a->parar();
+}, false);
+
+teste('novidades-parar: F2.12 POST válido com a conta já desligada não regrava o usuarios.json (M5)', function (): void {
+    [$a, $ana] = npDuasContas();
+    $token = (string) d26_novidades_token($a->priv, $ana);
+    $c = $a->cliente();
+    igual(200, $c->post(npLink($ana['uid'], $token), '', NP_NAVEGACAO)->status, 'primeiro POST desliga');
+    $arquivo = $a->priv . '/usuarios.json';
+    touch($arquivo, 1000000000);
+    clearstatcache();
+    igual(200, $c->post(npLink($ana['uid'], $token), '', NP_NAVEGACAO)->status, 'segundo POST');
+    clearstatcache();
+    igual(1000000000, filemtime($arquivo), 'o segundo POST não regravou o usuarios.json');
     $a->parar();
 }, false);

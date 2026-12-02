@@ -27,15 +27,23 @@ if (!is_bool($ligado)) {
 }
 
 // Só a PRÓPRIA conta: o alvo é o usuário da sessão, nunca um campo do corpo.
-// A preferência vai antes da marca da pergunta: se a segunda falhar, a pergunta volta, e nunca religa quem desligou.
-if (d26_novidades_preferencia($priv, (string) $conta['usuario'], $ligado) !== 'ok') {
+// Preferência e marca da pergunta saem numa só mutação sob a trava do usuarios.json: ou as duas gravam, ou nenhuma.
+$pergunta = ($corpo['pergunta'] ?? false) === true;
+$efetivo = $ligado;
+$status = d26_contas_mutar($priv, (string) $conta['usuario'], static function (array &$c) use ($ligado, $pergunta, &$efetivo): string {
+    // Com a pergunta, ligado:true não religa quem já saiu pelo link: a caixa pode ter ficado marcada na tela aberta.
+    if ($pergunta && $ligado && ($c['avisoNovidades'] ?? true) === false) {
+        $efetivo = false;
+    } else {
+        $c['avisoNovidades'] = $ligado;
+    }
+    if ($pergunta) {
+        $c['avisoPerguntadoEm'] = gmdate('c');
+    }
+    return 'ok';
+});
+if ($status !== 'ok') {
     d26_erro(401, 'sem-sessao', 'É preciso entrar para continuar.');
 }
-if (($corpo['pergunta'] ?? false) === true) {
-    d26_contas_mutar($priv, (string) $conta['usuario'], static function (array &$c): string {
-        $c['avisoPerguntadoEm'] = gmdate('c');
-        return 'ok';
-    });
-}
 
-d26_responder(200, ['ok' => true, 'avisoNovidades' => $ligado]);
+d26_responder(200, ['ok' => true, 'avisoNovidades' => $efetivo]);

@@ -33,6 +33,7 @@ teste('usuarios.php: admin lista sem NUNCA expor o hash', function (): void {
     igual(['usuario', 'admin', 'ativo', 'deveTrocarSenha', 'avisoNovidades', 'criadoEm', 'ultimoLogin', 'aparelhos', 'convite', 'conviteExpiraEm', 'email', 'envioFalhouEm', 'usoSimultaneo', 'bloqueadaEm', 'conectado'], array_keys($lista[0]), 'campos exatos');
     // O token de descadastro (EMN-F1) é derivado e nunca vai à resposta: nem o da conta listada.
     require_once RAIZ_REPO . '/public/api/nucleo/novidades.php';
+    d26_novidades_chave_criar($a->priv);
     $contaComum = array_values(array_filter($a->lerUsuarios()['usuarios'], static fn (array $u): bool => $u['usuario'] === 'comum1'))[0];
     naoContem(d26_novidades_token($a->priv, $contaComum), $r->corpo, 'o token de descadastro nunca sai na listagem');
 });

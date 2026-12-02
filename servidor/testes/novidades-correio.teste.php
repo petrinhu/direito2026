@@ -27,7 +27,7 @@ const NOVIDADES_RODAPE_DEPOIS = "\n\nE-mail automático, não responda. Se você
 const CONVITE_NOVO_PARAGRAFO = 'Seu e-mail fica guardado para enviar links de acesso como este e avisos de novidades do site, e é apagado quando a conta é excluída. Se não quiser esses avisos, use o link para parar de receber que vem em cada um. Não responda a este e-mail. Se você responder, a mensagem chega a quem administra o site e é tratada só para atender ao seu pedido.';
 const CONVITE_ANTIGO_PARAGRAFO = 'Seu e-mail fica guardado só para enviar links de acesso como este e é apagado quando a conta é excluída. Não responda a este e-mail. Se você responder, a mensagem chega a quem administra o site e é tratada só para atender ao seu pedido.';
 
-const NOVIDADES_LINK_SAIR = 'https://direito2026.drpetrus.top/api/novidades-parar.php?uid=7&token=' . 'ab';
+const NOVIDADES_LINK_SAIR = 'https://direito2026.drpetrus.top/api/novidades-parar.php?uid=7d8f0e2c1b3a49586f7e6d5c4b3a2918&token=7d8f0e2c1b3a49586f7e6d5c4b3a2918.' . 'abababababababababababababababababababababababababababababababab';
 const NOVIDADES_LINK_AVISO = 'https://direito2026.drpetrus.top/api/privacidade.php';
 
 /** Chamada à função nova, só depois de carregá-la; sem ela, o teste fica vermelho (Red), não o runner. */
@@ -68,6 +68,17 @@ function novidadesEtapaRecusa(array $envio): ?string
     }
 }
 
+/** Etapa com que d26_correio_msg_novidades recusa a mensagem, ou null se aceita. */
+function novidadesFalhaMensagem(array $dados): ?string
+{
+    try {
+        d26_correio_msg_novidades($dados);
+        return null;
+    } catch (D26EnvioFalhou $e) {
+        return $e->etapa;
+    }
+}
+
 /** Normaliza só Date e Message-ID, que variam a cada chamada; o resto tem de bater byte a byte. */
 function novidadesNormalizar(string $montada): string
 {
@@ -91,11 +102,46 @@ teste('novidades-correio: (d) frase do 1º envio verbatim, com o bloco do aviso 
     contem(NOVIDADES_BLOCO_AVISO . NOVIDADES_LINK_AVISO, $corpo, 'bloco do aviso com o link da página');
 });
 
-teste('novidades-correio: (d) sem link para o aviso, o bloco some e a frase fica inteira', function (): void {
+teste('novidades-correio: (d) sem link para o aviso, o 1º envio é recusado (I4, D2: aviso antes do 1º e-mail)', function (): void {
     novidadesFuncao();
-    $corpo = novidadesCorpo(novidadesDados(true, null));
-    igual(true, str_starts_with($corpo, NOVIDADES_FRASE_PRIMEIRO . "\n\n"), 'frase (d) inteira no topo');
-    naoContem('Como o site cuida', $corpo, 'sem link, sem bloco do aviso');
+    igual('aviso', novidadesFalhaMensagem(novidadesDados(true, null)), 'linkAviso null no 1º envio');
+    igual('aviso', novidadesFalhaMensagem(novidadesDados(true, '')), 'linkAviso vazio no 1º envio');
+    $corpo = novidadesCorpo(novidadesDados(false, null));
+    naoContem('Como o site cuida', $corpo, 'fora do 1º envio, sem link não há bloco do aviso');
+});
+
+teste('novidades-correio: (I4) linkSair fora do formato da porta de descadastro é recusado', function (): void {
+    novidadesFuncao();
+    $uid = '7d8f0e2c1b3a49586f7e6d5c4b3a2918';
+    $mac = str_repeat('ab', 32);
+    $origem = 'https://direito2026.drpetrus.top';
+    $ruins = [
+        'https://evil.example/api/novidades-parar.php?uid=' . $uid . '&token=' . $uid . '.' . $mac,
+        'http://direito2026.drpetrus.top/api/novidades-parar.php?uid=' . $uid . '&token=' . $uid . '.' . $mac,
+        $origem . '/api/novidades-parar.php?uid=7&token=ab',
+        $origem . '/api/novidades-parar.php?uid=' . strtoupper($uid) . '&token=' . $uid . '.' . $mac,
+        $origem . '/api/novidades-parar.php?uid=' . $uid . '&token=' . $uid,
+        $origem . '/api/novidades-parar.php?uid=' . $uid . '&token=' . $uid . '.' . $mac . '&x=1',
+        $origem . '/api/novidades-parar.php?uid=' . $uid . '&token=' . $uid . '.' . $mac . '>, <https://evil.example/',
+        '<' . $origem . '/api/novidades-parar.php?uid=' . $uid . '&token=' . $uid . '.' . $mac . '>',
+    ];
+    foreach ($ruins as $i => $link) {
+        $dados = novidadesDados(false, null);
+        $dados['linkSair'] = $link;
+        igual('cabecalho', novidadesFalhaMensagem($dados), "linkSair ruim $i");
+    }
+    $dados = novidadesDados(false, null);
+    $dados['linkSair'] = $origem . '/api/novidades-parar.php?uid=' . $uid . '&token=' . $uid . '.' . $mac;
+    igual(null, novidadesFalhaMensagem($dados), 'o formato exato passa');
+});
+
+teste('novidades-correio: (M7) cabeçalho extra que não é string vira D26EnvioFalhou, nunca TypeError', function (): void {
+    novidadesFuncao();
+    $envio = d26_correio_msg_novidades(novidadesDados(false, null));
+    $envio['cabecalhos'] = ['List-Unsubscribe' => ['<x>']];
+    igual('cabecalho', novidadesEtapaRecusa($envio), 'valor array recusado como cabeçalho');
+    $envio['cabecalhos'] = ['List-Unsubscribe' => 123];
+    igual('cabecalho', novidadesEtapaRecusa($envio), 'valor int recusado como cabeçalho');
 });
 
 teste('novidades-correio: primeiroEnvio com e sem: só o 1º envio abre com a frase (d)', function (): void {

@@ -948,7 +948,9 @@ teste('avisar-novidades [M-1]: chave geral desligada dentro da pausa de 60 s: o 
     $agora = 1_800_000_000;
     $base = avisarOpcoes($priv, $contas, $enviados, $pausas, [
         'agora' => $agora,
-        'lerGeral' => static fn (): bool => $geral,
+        'lerGeral' => static function () use (&$geral): bool {
+            return $geral; // por referência: a fn seta por valor e não veria a mudança da pausa
+        },
         'pausa' => static function (int $s) use (&$geral, &$pausas): void {
             $pausas[] = $s;
             $geral = false; // o líder desliga o envio enquanto o lote espera

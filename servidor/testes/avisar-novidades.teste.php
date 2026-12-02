@@ -695,3 +695,25 @@ teste('avisar-novidades [seg 8c]: registro ilegível não derruba o login do adm
     igual(200, $a->entrar()->get('/api/sessao.php')->status, 'o admin entra mesmo assim');
     $a->parar();
 });
+
+teste('avisar-novidades [seg 8d]: cada envio grava as contagens fora de envios-novidades, sem e-mail nem uid, e a faxina não as apaga', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1), avisarConta(2)], $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    $arq = $priv . '/novidades-contagens.jsonl';
+    verdadeiro(is_file($arq), 'contagens gravadas fora da pasta podada');
+    $texto = (string) file_get_contents($arq);
+    igual(1, substr_count($texto, "\n"), 'uma linha por envio');
+    $linha = json_decode(trim($texto), true);
+    igual(2, $linha['enviados'] ?? null, 'quantas contas receberam');
+    igual('1.2.0.0', $linha['versao'] ?? null, 'versão');
+    verdadeiro(is_string($linha['data'] ?? null), 'data do envio');
+    naoContem('@', $texto, 'nenhum e-mail');
+    naoContem(sprintf('%032x', 1), $texto, 'nenhum uid');
+    d26_novidades_faxina($priv . '/envios-novidades', time() + 30 * 86400);
+    verdadeiro(is_file($arq), 'a faxina não apaga as contagens');
+}, false);

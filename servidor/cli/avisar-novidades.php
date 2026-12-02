@@ -260,12 +260,35 @@ function d26_avisar_enviar(array $o): array
         return $res;
     }
     try {
-        return d26_avisar_enviar_sob_trava($o, $p, $res, $trava);
+        $r = d26_avisar_enviar_sob_trava($o, $p, $res, $trava);
+        if (!$somente) {
+            // SEG2 (8d): as contagens ficam fora de envios-novidades (a faxina não as toca), sem e-mail nem uid.
+            d26_avisar_contagem_gravar($o['priv'], [
+                'versao' => $p['corpo']['versao'],
+                'data' => gmdate('c', (int) $o['agora']),
+                'enviados' => $r['enviados'],
+                'ja' => $r['ja'],
+                'falhas' => $r['falhas'],
+                'parou' => $r['parou'],
+            ]);
+        }
+        return $r;
     } finally {
         if ($trava !== null) {
             flock($trava, LOCK_UN);
             fclose($trava);
         }
+    }
+}
+
+/** Uma linha JSON por envio, em PRIV/novidades-contagens.jsonl (modo 600, fora de envios-novidades). Só contagens. */
+function d26_avisar_contagem_gravar(string $priv, array $linha): void
+{
+    $antiga = umask(0077);
+    try {
+        file_put_contents($priv . '/novidades-contagens.jsonl', json_encode($linha, JSON_THROW_ON_ERROR) . "\n", FILE_APPEND | LOCK_EX);
+    } finally {
+        umask($antiga);
     }
 }
 

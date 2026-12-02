@@ -261,6 +261,8 @@ function d26_avisar_enviar(array $o): array
         $res['parou'] = 'hash';
         return $res;
     }
+    // I1: o endpoint público só LÊ a chave. Quem a cria antes do 1º envio é este CLI, explicitamente.
+    d26_novidades_chave_criar($o['priv']);
     $somente = $o['somenteAdmin'];
     if (!$somente && d26_avisar_envio_aberto($p['dir'], $p['hash'])) {
         $res['parou'] = 'outro-envio-aberto';

@@ -546,3 +546,45 @@ teste('avisar-novidades: --somente-admin com a montadora REAL entrega ao admin p
         avisarSmtpFalsoFechar($falso);
     }
 }, true, true);
+
+
+teste('avisar-novidades: 1º envio sem chave cria a chave e a usa no link (I1)', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $contas = [avisarConta(1)];
+    // Hash do --simular com o núcleo de teste; o hash não depende da chave.
+    $hash = d26_avisar_simular(avisarOpcoes($priv, $contas, $enviados, $pausas))['hash'];
+    verdadeiro(!is_file($priv . '/novidades.chave'), 'sem chave antes do 1º envio');
+    // linkSair REAL, como o CLI: lê a chave pelo token de descadastro. Sem a criação prévia, isto lança.
+    $links = [];
+    $linkReal = static function (string $uid, string $login) use ($priv): string {
+        return 'https://exemplo.invalid/sair?uid=' . $uid . '&token=' . (d26_novidades_token($priv, ['uid' => $uid]) ?? '');
+    };
+    $montadora = static function (array $dados) use (&$links): array {
+        $links[] = $dados['linkSair'];
+        return [
+            'destinatario' => $dados['destinatario'],
+            'assunto' => 'x',
+            'corpo' => implode("\n", $dados['itens']),
+            'cabecalhos' => [],
+            'primeiroEnvio' => $dados['primeiroEnvio'],
+        ];
+    };
+    $r = d26_avisar_enviar(avisarOpcoes($priv, $contas, $enviados, $pausas, [
+        'hashConfirmar' => $hash,
+        'linkSair' => $linkReal,
+        'montadora' => $montadora,
+    ]));
+    igual(null, $r['parou'], 'o 1º envio completa sem chave prévia');
+    igual(1, $r['enviados'], 'um destinatário');
+    verdadeiro(is_file($priv . '/novidades.chave'), 'o 1º envio cria a chave');
+    $uid = sprintf('%032x', 1);
+    $chave = (string) file_get_contents($priv . '/novidades.chave');
+    igual(
+        'https://exemplo.invalid/sair?uid=' . $uid . '&token=' . $uid . '.' . hash_hmac('sha256', $uid, $chave),
+        $links[0],
+        'o link usa a chave criada no 1º envio'
+    );
+}, false);

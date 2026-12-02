@@ -119,6 +119,7 @@ describe('criarConferirNaTroca com a sessão global', () => {
       sair: vi.fn(async () => undefined),
       trocarSenha: vi.fn(async () => undefined),
       listarUsuarios: vi.fn(async () => []),
+      lerAvisoGeral: vi.fn(async () => true),
       acaoUsuario: vi.fn(async () => ({}))
     };
   }

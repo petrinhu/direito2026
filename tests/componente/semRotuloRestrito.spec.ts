@@ -118,6 +118,7 @@ async function varrerTudo(): Promise<Varredura> {
 
   const cliente = {
     listarUsuarios: vi.fn(async () => usuarios),
+    lerAvisoGeral: vi.fn(async () => true),
     acaoUsuario: vi.fn(async () => ({}))
   } as unknown as ClienteApi;
   const administrar = async <T>(f: (c: ClienteApi) => Promise<T>) => ({

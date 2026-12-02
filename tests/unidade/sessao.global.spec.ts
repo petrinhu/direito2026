@@ -28,6 +28,7 @@ function criarClienteFalso(
     // Administração e troca de senha (LU-F3.2): a sessão global agora as usa.
     trocarSenha: vi.fn(async () => undefined),
     listarUsuarios: vi.fn(async () => []),
+    lerAvisoGeral: vi.fn(async () => true),
     acaoUsuario: vi.fn(async () => ({}))
   };
 }
@@ -89,6 +90,7 @@ describe('criarSessaoGlobal', () => {
       sair: vi.fn(async () => undefined),
       trocarSenha: vi.fn(async () => undefined),
       listarUsuarios: vi.fn(async () => []),
+      lerAvisoGeral: vi.fn(async () => true),
       acaoUsuario: vi.fn(async () => ({}))
     };
     const sessao = criarSessaoGlobal({ cliente, navegador });

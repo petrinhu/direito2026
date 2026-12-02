@@ -52,6 +52,7 @@ const usuarios: UsuarioAdmin[] = [
 function montar(sobrescritas: Partial<ClienteApi> = {}, erroAdm?: string) {
   const cliente = {
     listarUsuarios: vi.fn(async () => usuarios),
+    lerAvisoGeral: vi.fn(async () => true),
     acaoUsuario: vi.fn(async () => ({})),
     ...sobrescritas
   } as unknown as ClienteApi;
@@ -357,6 +358,7 @@ describe('PainelAdmin, link de convite (CV-F1)', () => {
     vi.stubGlobal('location', { ...window.location, origin: ORIGEM_DE_TESTE });
     const { w } = montar({
       listarUsuarios: vi.fn().mockResolvedValueOnce(usuarios).mockResolvedValue(semAna),
+      lerAvisoGeral: vi.fn(async () => true),
       acaoUsuario: vi.fn(async () => ({ convite: CAMINHO_CONVITE }))
     });
     await flushPromises();
@@ -506,6 +508,7 @@ describe('PainelAdmin, e-mail da conta (EM-F1)', () => {
   function montarComFalhaNaAcao(mensagem: string) {
     const cliente = {
       listarUsuarios: vi.fn(async () => usuarios),
+      lerAvisoGeral: vi.fn(async () => true),
       acaoUsuario: vi.fn(async () => {
         throw new Error('falha do servidor');
       })
@@ -529,6 +532,7 @@ describe('PainelAdmin, e-mail da conta (EM-F1)', () => {
   function montarComResposta(resposta: { convite?: string; email?: string }) {
     vi.stubGlobal('location', { ...window.location, origin: ORIGEM_DE_TESTE });
     return montar({
+      lerAvisoGeral: vi.fn(async () => true),
       acaoUsuario: vi.fn(async () => resposta) as unknown as ClienteApi['acaoUsuario']
     });
   }
@@ -961,6 +965,7 @@ describe('PainelAdmin, e-mail da conta (EM-F1)', () => {
     it('senha errada: o erro aparece, o campo segue aberto e a senha digitada é apagada', async () => {
       const cliente = {
         listarUsuarios: vi.fn(async () => usuarios),
+        lerAvisoGeral: vi.fn(async () => true),
         acaoUsuario: vi.fn(async () => {
           throw new Error('403');
         })

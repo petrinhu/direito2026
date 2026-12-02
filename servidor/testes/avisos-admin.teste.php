@@ -1,0 +1,138 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/apoio/nucleo.php';
+require_once RAIZ_REPO . '/public/api/nucleo/novidades.php';
+
+/**
+ * EMN-F5: ações do admin sobre o aviso de novidades (usuarios.php). Só o admin age; religar quem saiu sozinho
+ * (caminho 'link' ou 'conta') exige confirmacaoAlunoPediu=true, porque o aluno já disse não.
+ */
+
+/** Conta de um login no arquivo de contas, como o servidor a vê agora. */
+function avisosContaDe(Ambiente $a, string $login): array
+{
+    return array_values(array_filter($a->lerUsuarios()['usuarios'], static fn (array $u): bool => $u['usuario'] === $login))[0];
+}
+
+/** Ambiente com o admin (chefe) e um aluno, ana, que saiu pelo caminho dado. */
+function avisosAmbiente(string $caminho): Ambiente
+{
+    $a = Ambiente::novo();
+    $a->semearUsuario('ana', 'SenhaAnaTeste1', false, false);
+    d26_novidades_preferencia($a->priv, 'ana', false, $caminho);
+    return $a;
+}
+
+teste('EMN-F5 avisos: as três ações recusam quem não é admin (403) e não gravam nada', function (): void {
+    $a = avisosAmbiente('link');
+    $a->semearUsuario('comum1', 'SenhaComum12345', false, false);
+    $c = $a->entrar('comum1', 'SenhaComum12345');
+    $antes = $a->lerUsuarios();
+    foreach ([
+        ['acao' => 'avisos-geral', 'ligado' => true],
+        ['acao' => 'avisos-ligar', 'usuario' => 'ana', 'confirmacaoAlunoPediu' => true],
+        ['acao' => 'avisos-desligar', 'usuario' => 'ana'],
+    ] as $corpo) {
+        $r = $c->post('/api/usuarios.php', $corpo);
+        igual(403, $r->status, $corpo['acao'] . ' de não admin');
+        igual('nao-admin', $r->json()['erro'], $corpo['acao'] . ': código');
+    }
+    igual($antes, $a->lerUsuarios(), 'nenhuma conta mudou');
+    igual(false, is_file($a->priv . '/avisos-novidades.json'), 'a chave geral não foi criada');
+    $a->parar();
+});
+
+teste('EMN-F5 avisos: a chave geral liga e desliga pelo admin, com resposta ok', function (): void {
+    $a = avisosAmbiente('conta');
+    $admin = $a->entrar();
+    igual(200, $admin->post('/api/usuarios.php', ['acao' => 'avisos-geral', 'ligado' => true])->status, 'ligar a chave geral');
+    igual(true, d26_novidades_geral_ligada($a->priv), 'a chave geral ficou ligada');
+    igual(200, $admin->post('/api/usuarios.php', ['acao' => 'avisos-geral', 'ligado' => false])->status, 'desligar a chave geral');
+    igual(false, d26_novidades_geral_ligada($a->priv), 'a chave geral ficou desligada');
+    $a->parar();
+});
+
+teste('EMN-F5 avisos: a chave geral recusa valor que não seja booleano (400), sem gravar', function (): void {
+    $a = avisosAmbiente('conta');
+    $admin = $a->entrar();
+    foreach (['true', 1, null] as $ruim) {
+        $r = $admin->post('/api/usuarios.php', ['acao' => 'avisos-geral', 'ligado' => $ruim]);
+        igual(400, $r->status, 'ligado = ' . var_export($ruim, true));
+    }
+    igual(false, is_file($a->priv . '/avisos-novidades.json'), 'nada gravado');
+    $a->parar();
+});
+
+teste('EMN-F5 avisos: religar quem saiu pelo link recusa sem confirmação (409 aluno-saiu-sozinho)', function (): void {
+    $a = avisosAmbiente('link');
+    $r = $a->entrar()->post('/api/usuarios.php', ['acao' => 'avisos-ligar', 'usuario' => 'ana']);
+    igual(409, $r->status, 'recusa');
+    igual('aluno-saiu-sozinho', $r->json()['erro'], 'código');
+    igual(false, avisosContaDe($a, 'ana')['avisoNovidades'] ?? 'AUSENTE', 'continua desligada');
+    igual('link', avisosContaDe($a, 'ana')['avisoMudanca']['caminho'] ?? 'AUSENTE', 'a marca do aluno continua');
+    $a->parar();
+});
+
+teste('EMN-F5 avisos: religar quem saiu em /conta recusa sem confirmação', function (): void {
+    $a = avisosAmbiente('conta');
+    igual(409, $a->entrar()->post('/api/usuarios.php', ['acao' => 'avisos-ligar', 'usuario' => 'ana'])->status, 'caminho conta recusa');
+    $a->parar();
+});
+
+teste('EMN-F5 avisos: confirmacaoAlunoPediu só vale como true booleano; "true" em texto continua recusando', function (): void {
+    $a = avisosAmbiente('link');
+    igual(409, $a->entrar()->post('/api/usuarios.php', ['acao' => 'avisos-ligar', 'usuario' => 'ana', 'confirmacaoAlunoPediu' => 'true'])->status, 'texto não confirma');
+    $a->parar();
+});
+
+teste('EMN-F5 avisos: com confirmacaoAlunoPediu=true, religa e grava o caminho painel', function (): void {
+    $a = avisosAmbiente('link');
+    $r = $a->entrar()->post('/api/usuarios.php', ['acao' => 'avisos-ligar', 'usuario' => 'ana', 'confirmacaoAlunoPediu' => true]);
+    igual(200, $r->status, 'religa com a confirmação');
+    igual(true, avisosContaDe($a, 'ana')['avisoNovidades'] ?? 'AUSENTE', 'ligada');
+    igual('painel', avisosContaDe($a, 'ana')['avisoMudanca']['caminho'] ?? 'AUSENTE', 'a mudança foi do painel');
+    $a->parar();
+});
+
+teste('EMN-F5 avisos: avisos-desligar desliga a conta e grava o caminho painel', function (): void {
+    $a = avisosAmbiente('conta');
+    $a->semearUsuario('bia', 'SenhaBiaTeste1', false, false);
+    d26_novidades_preferencia($a->priv, 'bia', true, 'conta');
+    igual(200, $a->entrar()->post('/api/usuarios.php', ['acao' => 'avisos-desligar', 'usuario' => 'bia'])->status, 'desliga');
+    igual(false, avisosContaDe($a, 'bia')['avisoNovidades'] ?? 'AUSENTE', 'bia desligada');
+    igual('painel', avisosContaDe($a, 'bia')['avisoMudanca']['caminho'] ?? 'AUSENTE', 'caminho painel');
+    $a->parar();
+});
+
+teste('EMN-F5 avisos: conta antiga, sem avisoMudanca, religa sem pedir confirmação', function (): void {
+    $a = Ambiente::novo();
+    $a->semearUsuario('ana', 'SenhaAnaTeste1', false, false);
+    igual(200, $a->entrar()->post('/api/usuarios.php', ['acao' => 'avisos-ligar', 'usuario' => 'ana'])->status, 'sem marca anterior, sem recusa');
+    $a->parar();
+});
+
+teste('EMN-F5 avisos: conta inexistente dá 400 nao-encontrado', function (): void {
+    $a = avisosAmbiente('link');
+    igual(400, $a->entrar()->post('/api/usuarios.php', ['acao' => 'avisos-ligar', 'usuario' => 'ninguem', 'confirmacaoAlunoPediu' => true])->status, 'login ausente');
+    $a->parar();
+});
+
+teste('EMN-F5 avisos: a listagem do admin traz a chave geral e a marca; o aluno não lê a listagem', function (): void {
+    $a = avisosAmbiente('link');
+    $admin = $a->entrar();
+    $r = $admin->get('/api/usuarios.php');
+    igual(false, $r->json()['avisosGeral'] ?? 'AUSENTE', 'chave geral ausente vale desligada');
+    $ana = array_values(array_filter($r->json()['usuarios'], static fn (array $u): bool => $u['usuario'] === 'ana'))[0];
+    igual('link', $ana['avisoMudanca']['caminho'] ?? 'AUSENTE', 'a marca sai só para o admin');
+    $a->semearUsuario('bia', 'SenhaBiaTeste1', false, false);
+    igual(403, $a->entrar('bia', 'SenhaBiaTeste1')->get('/api/usuarios.php')->status, 'o aluno não lê a listagem');
+    $a->parar();
+});
+
+teste('EMN-F5 avisos: religar quem respondeu "não" na pergunta (caminho pergunta) recusa sem confirmação', function (): void {
+    $a = avisosAmbiente('pergunta');
+    igual(409, $a->entrar()->post('/api/usuarios.php', ['acao' => 'avisos-ligar', 'usuario' => 'ana'])->status, 'pergunta recusa');
+    igual(200, $a->entrar()->post('/api/usuarios.php', ['acao' => 'avisos-ligar', 'usuario' => 'ana', 'confirmacaoAlunoPediu' => true])->status, 'com confirmação religa');
+    $a->parar();
+});

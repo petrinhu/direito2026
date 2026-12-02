@@ -238,6 +238,31 @@ function d26_teste_sinal(string $nome): void
     }
 }
 
+/** Caminhos pelos quais a preferência de aviso de novidades muda (EMN-F1b, D8). */
+const D26_AVISO_CAMINHOS = ['link', 'conta', 'pergunta', 'painel'];
+
+/**
+ * Registro da última mudança da preferência de aviso: a data e o caminho. Ausente vale "nunca mudou".
+ *
+ * @return array{em: string, caminho: string}
+ */
+function d26_aviso_mudanca_nova(string $caminho): array
+{
+    if (!in_array($caminho, D26_AVISO_CAMINHOS, true)) {
+        throw new InvalidArgumentException('caminho de aviso desconhecido');
+    }
+    return ['em' => gmdate('c'), 'caminho' => $caminho];
+}
+
+/** Forma fechada de avisoMudanca: exatamente em (string) e caminho (um dos D26_AVISO_CAMINHOS). */
+function d26_aviso_mudanca_valido(mixed $m): bool
+{
+    if (!is_array($m) || count($m) !== 2 || !is_string($m['em'] ?? null) || !is_string($m['caminho'] ?? null)) {
+        return false;
+    }
+    return in_array($m['caminho'], D26_AVISO_CAMINHOS, true);
+}
+
 /**
  * Valida o TIPO de cada campo da conta. Tipo errado (arquivo editado à mão ou
  * corrompido) é D26Indisponivel, fechado: `1`/"true" nunca passam por booleano.
@@ -273,7 +298,8 @@ function d26_conta_validar(array $c): array
         && (!array_key_exists('quedaContadaPara', $c) || d26_hash_hex_valido($c['quedaContadaPara']))
         && (!array_key_exists('bloqueada', $c) || d26_bloqueio_valido($c['bloqueada']))
         && (!array_key_exists('avisoNovidades', $c) || is_bool($c['avisoNovidades']))
-        && (!array_key_exists('avisoPerguntadoEm', $c) || is_string($c['avisoPerguntadoEm']));
+        && (!array_key_exists('avisoPerguntadoEm', $c) || is_string($c['avisoPerguntadoEm']))
+        && (!array_key_exists('avisoMudanca', $c) || d26_aviso_mudanca_valido($c['avisoMudanca']));
     if (!$ok) {
         throw new D26Indisponivel('conta com campo de tipo inválido');
     }
@@ -525,6 +551,8 @@ function d26_conta_publica(array $c, ?int $agora = null, ?bool $conectado = null
         'deveTrocarSenha' => (bool) $c['deveTrocarSenha'],
         // Aviso de novidades (EMN-F1): só o booleano. Conta antiga, sem o campo, vale ligada. avisoPerguntadoEm não sai.
         'avisoNovidades' => ($c['avisoNovidades'] ?? true) === true,
+        // EMN-F1b: data e caminho da última mudança. Só sai na listagem do admin (única chamada desta função).
+        'avisoMudanca' => is_array($c['avisoMudanca'] ?? null) ? $c['avisoMudanca'] : null,
         'criadoEm' => $c['criadoEm'],
         'ultimoLogin' => $c['ultimoLogin'],
         'aparelhos' => is_array($c['aparelhos'] ?? null) ? count($c['aparelhos']) : 0,
@@ -820,7 +848,9 @@ function d26_deixaria_sem_admin(array $antes, array $depois): bool
  * desativado entre a leitura da sessão e a ação não age mais, e dois admins que
  * se desativam ao mesmo tempo não zeram a administração. Invariante: depois de
  * qualquer ação sobra pelo menos um admin ativo; se não sobrasse, nada é gravado.
- * Devolve 'ok' | 'existe' | 'nao-encontrado' | 'ator-invalido' | 'ultimo-admin'.
+ * $confirmacaoAluno (EMN-F5): religar ('avisos-ligar') quem saiu sozinho (caminho 'link' ou 'conta') exige true;
+ * sem ele devolve 'aluno-saiu-sozinho' e nada é gravado.
+ * Devolve 'ok' | 'existe' | 'nao-encontrado' | 'ator-invalido' | 'ultimo-admin' | 'email-em-uso' | 'aluno-saiu-sozinho'.
  * Não há promoção a admin pela API (existe um admin por desenho; o CLI cria o primeiro).
  *
  * $convite é o registro do link (d26_convite_registro), já pronto FORA do lock: só o sha256 entra
@@ -832,14 +862,14 @@ function d26_deixaria_sem_admin(array $antes, array $depois): bool
  * @param array<string, mixed> $ator conta lida da sessão
  * @param ?array{hash: string, expiraEm: int} $convite
  */
-function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?string $hash = null, ?array $convite = null, ?string $email = null, ?string &$emailLido = null): string
+function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?string $hash = null, ?array $convite = null, ?string $email = null, ?string &$emailLido = null, bool $confirmacaoAluno = false): string
 {
     // $emailLido: o e-mail da conta alvo lido DENTRO do lock, só no 'redefinir' (P9: o E3 não pode ler o e-mail depois do lock).
     $emailLido = null;
     return d26_atualizar_json(
         d26_contas_arquivo($priv),
         D26_CONTAS_PADRAO,
-        static function (array &$d) use ($ator, $acao, $alvo, $hash, $convite, $email, &$emailLido): string {
+        static function (array &$d) use ($ator, $acao, $alvo, $hash, $convite, $email, $confirmacaoAluno, &$emailLido): string {
             $original = $d;
             $us = array_values(array_map('d26_conta_validar', $d['usuarios'] ?? []));
             $antesUs = $us;
@@ -926,6 +956,19 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
                         $c['usoSimultaneo'] = 0;
                         break;
                     case 'excluir':
+                        break;
+                    case 'avisos-ligar':
+                        // EMN-F5: quem saiu sozinho (link, conta ou pergunta "não") não volta sem o aluno ter pedido. Recusa antes de gravar.
+                        $anterior = is_array($c['avisoMudanca'] ?? null) ? ($c['avisoMudanca']['caminho'] ?? null) : null;
+                        if (in_array($anterior, ['link', 'conta', 'pergunta'], true) && !$confirmacaoAluno) {
+                            return 'aluno-saiu-sozinho';
+                        }
+                        $c['avisoNovidades'] = true;
+                        $c['avisoMudanca'] = d26_aviso_mudanca_nova('painel');
+                        break;
+                    case 'avisos-desligar':
+                        $c['avisoNovidades'] = false;
+                        $c['avisoMudanca'] = d26_aviso_mudanca_nova('painel');
                         break;
                     default:
                         return 'nao-encontrado';

@@ -4,6 +4,7 @@ declare(strict_types=1);
 define('D26_API', true);
 require __DIR__ . '/nucleo/inicio.php';
 require_once __DIR__ . '/nucleo/correio.php'; // fora do preâmbulo: só o painel envia e-mail (EM-B3)
+require_once __DIR__ . '/nucleo/novidades.php'; // EMN-F5: a chave geral do aviso (d26_novidades_geral_gravar)
 
 d26_metodo(['GET', 'POST']);
 $priv = d26_priv();
@@ -19,7 +20,7 @@ if ($conta['admin'] !== true) {
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
     $agora = time();
     d26_presenca_faxina_oportunista($priv, $agora); // ADM-F6b: a abertura do painel também faxina (no máximo a cada 10 min)
-    d26_responder(200, ['ok' => true, 'usuarios' => array_map(
+    d26_responder(200, ['ok' => true, 'avisosGeral' => d26_novidades_geral_ligada($priv), 'usuarios' => array_map(
         static fn (array $c): array => d26_conta_publica($c, $agora, d26_presenca_conectada_conta($priv, $c, $agora)),
         d26_contas_listar($priv)
     )]);
@@ -28,11 +29,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
 $corpo = d26_corpo_json();
 $acao = $corpo['acao'] ?? null;
 $alvo = $corpo['usuario'] ?? null;
-if (!is_string($acao) || !is_string($alvo)) {
+// EMN-F5: 'avisos-geral' é da chave do site inteira, não de uma conta: não pede usuário.
+if (!is_string($acao) || ($acao !== 'avisos-geral' && !is_string($alvo))) {
     d26_erro(400, 'invalido', 'Informe a ação e o usuário.');
 }
-if (!in_array($acao, ['criar', 'redefinir', 'ativar', 'desativar', 'excluir', 'revogar-aparelhos', 'email', 'desbloquear'], true)) {
+if (!in_array($acao, ['criar', 'redefinir', 'ativar', 'desativar', 'excluir', 'revogar-aparelhos', 'email', 'desbloquear', 'avisos-geral', 'avisos-ligar', 'avisos-desligar'], true)) {
     d26_erro(400, 'acao-invalida', 'Ação desconhecida.');
+}
+// EMN-F5: chave geral do aviso de novidades. Só o admin (gate acima); trava própria do arquivo.
+if ($acao === 'avisos-geral') {
+    $ligado = $corpo['ligado'] ?? null;
+    if (!is_bool($ligado)) {
+        d26_erro(400, 'invalido', 'Informe ligado como verdadeiro ou falso.');
+    }
+    d26_novidades_geral_gravar($priv, $ligado);
+    d26_responder(200, ['ok' => true, 'ligado' => $ligado]);
 }
 // R9 (decisão do líder, 08/11/2026): a senha não passa pelo painel. Quem cria ou redefine recebe um link.
 if (in_array($acao, ['criar', 'redefinir'], true) && array_key_exists('senhaProvisoria', $corpo)) {
@@ -47,14 +58,17 @@ if (!in_array($acao, ['criar', 'email'], true) && $alvo === $conta['usuario']) {
  * Toda ação roda em d26_admin_agir: UMA mutação sob lock que revalida o ator
  * (admin, ativo, uid/versão da sessão) e recusa deixar o sistema sem admin ativo.
  */
-$agir = static function (string $acao, string $alvo, ?string $hash, ?array $convite = null, ?string $email = null, ?string &$emailLido = null) use ($priv, $conta): string {
+$agir = static function (string $acao, string $alvo, ?string $hash, ?array $convite = null, ?string $email = null, ?string &$emailLido = null, bool $confirmacaoAluno = false) use ($priv, $conta): string {
     d26_teste_pausar('usuarios-antes-agir', (string) $conta['usuario']); // fora de lock; no-op em produção
-    $r = d26_admin_agir($priv, $conta, $acao, $alvo, $hash, $convite, $email, $emailLido);
+    $r = d26_admin_agir($priv, $conta, $acao, $alvo, $hash, $convite, $email, $emailLido, $confirmacaoAluno);
     if ($r === 'ator-invalido') {
         d26_erro(401, 'sem-sessao', 'É preciso entrar para continuar.');
     }
     if ($r === 'ultimo-admin') {
         d26_erro(409, 'ultimo-admin', 'Esta ação deixaria o sistema sem nenhum administrador ativo.');
+    }
+    if ($r === 'aluno-saiu-sozinho') {
+        d26_erro(409, 'aluno-saiu-sozinho', 'O aluno saiu sozinho. Religue só se ele pediu para voltar a receber.');
     }
     return $r;
 };
@@ -160,7 +174,10 @@ if ($acao === 'redefinir') {
     d26_responder(200, ['ok' => true, 'convite' => d26_convite_caminho($token), 'email' => $envio]);
 }
 
-if ($agir($acao, $alvo, null) !== 'ok') {
+// EMN-F5: religar quem saiu sozinho só com confirmacaoAlunoPediu === true (booleano). Nos demais, é false.
+$confirmacaoAluno = ($corpo['confirmacaoAlunoPediu'] ?? null) === true;
+$semEmail = null;
+if ($agir($acao, $alvo, null, null, null, $semEmail, $confirmacaoAluno) !== 'ok') {
     d26_erro(400, 'nao-encontrado', 'Usuário não encontrado.');
 }
 // BL-B1 (9.1.4): Desbloquear também zera o limite de tentativas da conta, fora do lock, como o CLI faz.

@@ -28,10 +28,11 @@ if (!is_bool($ligado)) {
 
 // Só a PRÓPRIA conta: o alvo é o usuário da sessão, nunca um campo do corpo.
 // A preferência vai antes da marca da pergunta: se a segunda falhar, a pergunta volta, e nunca religa quem desligou.
-if (d26_novidades_preferencia($priv, (string) $conta['usuario'], $ligado) !== 'ok') {
+$pergunta = ($corpo['pergunta'] ?? false) === true;
+if (d26_novidades_preferencia($priv, (string) $conta['usuario'], $ligado, $pergunta ? 'pergunta' : 'conta') !== 'ok') {
     d26_erro(401, 'sem-sessao', 'É preciso entrar para continuar.');
 }
-if (($corpo['pergunta'] ?? false) === true) {
+if ($pergunta) {
     d26_contas_mutar($priv, (string) $conta['usuario'], static function (array &$c): string {
         $c['avisoPerguntadoEm'] = gmdate('c');
         return 'ok';

@@ -55,7 +55,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
 
 // Descadastro válido: desliga e responde 200, sem tocar o limite (LGPD art. 18, § 2º: oposição imediata e gratuita).
 $login = d26_descadastro_login_do_token($priv, $uid, $token);
-if ($login !== null && d26_novidades_preferencia($priv, $login, false) === 'ok') {
+if ($login !== null && d26_novidades_preferencia($priv, $login, false, 'link') === 'ok') {
     d26_portao_tela(200, d26_tela_novidades_mensagem(D26_NOVIDADES_FEITO), PORTAO_CSP_TELA, D26_REFERRER_API);
 }
 

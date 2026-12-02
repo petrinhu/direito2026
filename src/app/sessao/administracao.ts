@@ -12,7 +12,10 @@ export type ResultadoAdministracao<T> =
   { readonly ok: true; readonly valor: T } | { readonly ok: false; readonly mensagem: string };
 
 /** Só o que a administração usa: a lista e as ações sobre usuários. */
-export type ClienteAdministracao = Pick<ClienteApi, 'listarUsuarios' | 'acaoUsuario'>;
+export type ClienteAdministracao = Pick<
+  ClienteApi,
+  'listarUsuarios' | 'lerAvisoGeral' | 'acaoUsuario'
+>;
 
 export type Administrar = <T>(
   chamada: (c: ClienteAdministracao) => Promise<T>

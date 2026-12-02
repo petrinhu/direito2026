@@ -20,13 +20,31 @@ function linha(usuario: string, ultimoLogin: string | null) {
   };
 }
 
+/**
+ * Cada leitura do painel é uma chamada ao administrar: a da lista (listarUsuarios) e a da chave geral do aviso
+ * (lerAvisoGeral, EMN-F5). Este teste conta só as leituras da LISTA, que é o que o botão Atualizar relê.
+ */
+function clienteDaLista(usuarios: unknown[]) {
+  const listar = vi.fn(async () => usuarios);
+  const cliente = {
+    listarUsuarios: listar,
+    lerAvisoGeral: vi.fn(async () => true),
+    acaoUsuario: vi.fn(async () => ({}))
+  };
+  const administrar = vi.fn(async (f: (c: unknown) => Promise<unknown>) => ({
+    ok: true,
+    valor: await f(cliente)
+  }));
+  return { listar, administrar };
+}
+
 function montar(usuarios: unknown[]) {
-  const administrar = vi.fn(async () => ({ ok: true, valor: usuarios }));
+  const { listar, administrar } = clienteDaLista(usuarios);
   const w = mount(PainelAdmin, {
     props: { usuarioAtual: 'petrus', administrar: administrar as never },
     attachTo: document.body
   });
-  return { w, administrar };
+  return { w, administrar, listar };
 }
 
 afterEach(() => {
@@ -44,14 +62,14 @@ describe('PainelAdmin: último acesso e Atualizar', () => {
   });
 
   it('o botão Atualizar relê a lista e mostra "Atualizado às HH:MM:SS"', async () => {
-    const { w, administrar } = montar([linha('ana', null)]);
+    const { w, listar } = montar([linha('ana', null)]);
     await flushPromises();
-    expect(administrar).toHaveBeenCalledTimes(1);
+    expect(listar).toHaveBeenCalledTimes(1);
     const botao = w.findAll('button').find((b) => b.text() === 'Atualizar');
     expect(botao).toBeDefined();
     await botao!.trigger('click');
     await flushPromises();
-    expect(administrar).toHaveBeenCalledTimes(2);
+    expect(listar).toHaveBeenCalledTimes(2);
     expect(w.text()).toMatch(/Atualizado às \d{2}:\d{2}:\d{2}/);
     w.unmount();
   });
@@ -59,35 +77,36 @@ describe('PainelAdmin: último acesso e Atualizar', () => {
   it('na volta da aba relê, no máximo 1 vez a cada 30 s', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-11-17T12:00:00-03:00'));
-    const { w, administrar } = montar([linha('ana', null)]);
+    const { w, listar } = montar([linha('ana', null)]);
     await flushPromises();
-    expect(administrar).toHaveBeenCalledTimes(1);
+    expect(listar).toHaveBeenCalledTimes(1);
 
     vi.setSystemTime(new Date('2026-11-17T12:00:10-03:00'));
     document.dispatchEvent(new Event('visibilitychange'));
     await flushPromises();
-    expect(administrar).toHaveBeenCalledTimes(1);
+    expect(listar).toHaveBeenCalledTimes(1);
 
     vi.setSystemTime(new Date('2026-11-17T12:00:31-03:00'));
     document.dispatchEvent(new Event('visibilitychange'));
     await flushPromises();
-    expect(administrar).toHaveBeenCalledTimes(2);
+    expect(listar).toHaveBeenCalledTimes(2);
     w.unmount();
   });
 
   it('uma leitura que falha não mostra "Atualizado às" nem conta como leitura', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-11-17T12:00:00-03:00'));
+    const { listar, administrar: admin } = clienteDaLista([linha('ana', null)]);
     const administrar = vi
       .fn()
       .mockResolvedValueOnce({ ok: false, mensagem: 'sem conexão' })
-      .mockResolvedValue({ ok: true, valor: [linha('ana', null)] });
+      .mockImplementation(admin);
     const w = mount(PainelAdmin, {
       props: { usuarioAtual: 'petrus', administrar: administrar as never },
       attachTo: document.body
     });
     await flushPromises();
-    expect(administrar).toHaveBeenCalledTimes(1);
+    expect(listar).toHaveBeenCalledTimes(0);
     expect
       .soft(w.text(), 'leitura falhou: não há hora de atualização')
       .not.toMatch(/Atualizado às/);
@@ -95,7 +114,7 @@ describe('PainelAdmin: último acesso e Atualizar', () => {
     vi.setSystemTime(new Date('2026-11-17T12:00:10-03:00'));
     document.dispatchEvent(new Event('visibilitychange'));
     await flushPromises();
-    expect(administrar, 'a falha não marcou leitura: a volta da aba relê').toHaveBeenCalledTimes(2);
+    expect(listar, 'a falha não marcou leitura: a volta da aba relê').toHaveBeenCalledTimes(1);
     expect(w.text()).toMatch(/Atualizado às \d{2}:\d{2}:\d{2}/);
     w.unmount();
   });

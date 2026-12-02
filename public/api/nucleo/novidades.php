@@ -135,13 +135,30 @@ function d26_novidades_geral_ligada(string $priv): bool
 }
 
 /**
- * Preferência da conta, sob a trava do usuarios.json. Grava só o campo avisoNovidades da conta indicada.
- * Devolve 'ok' ou 'nao-encontrado'.
+ * Preferência da conta, sob a trava do usuarios.json. Grava o campo avisoNovidades e a marca avisoMudanca
+ * (data e caminho: link, conta, pergunta ou painel) da conta indicada. Devolve 'ok' ou 'nao-encontrado'.
  */
-function d26_novidades_preferencia(string $priv, string $login, bool $ligado): string
+function d26_novidades_preferencia(string $priv, string $login, bool $ligado, string $caminho): string
 {
-    return d26_contas_mutar($priv, $login, static function (array &$conta) use ($ligado): string {
+    $marca = d26_aviso_mudanca_nova($caminho);
+    return d26_contas_mutar($priv, $login, static function (array &$conta) use ($ligado, $marca): string {
         $conta['avisoNovidades'] = $ligado;
+        $conta['avisoMudanca'] = $marca;
         return 'ok';
     });
+}
+
+/**
+ * Chave geral do envio (EMN-F5): grava PRIV/avisos-novidades.json sob trava própria, só com o booleano.
+ * O admin é conferido ANTES, em usuarios.php. Quem lê é d26_novidades_geral_ligada.
+ */
+function d26_novidades_geral_gravar(string $priv, bool $ligado): void
+{
+    $arquivo = $priv . '/avisos-novidades.json';
+    $trava = d26_travar($arquivo);
+    try {
+        d26_escrever_atomico($arquivo, json_encode(['ligado' => $ligado], JSON_THROW_ON_ERROR));
+    } finally {
+        d26_destravar($trava);
+    }
 }

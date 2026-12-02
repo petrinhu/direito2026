@@ -467,20 +467,22 @@ teste('avisar-novidades [B-1]: registro em curso da MESMA versão (nome por vers
     naoContem('aluno1@dominio-de-teste.teste.drpetrus.top', json_encode($r), 'sem endereço no resultado');
 }, false);
 
-teste('avisar-novidades [seg 3]: registro em curso da mesma versão com último toque há mais de 7 dias não recusa (a faxina o tira)', function (): void {
+teste('avisar-novidades [seg 3] + N-2: registro em curso da mesma versão com último toque há mais de 7 dias é podado e a retomada recusa, sem reenvio', function (): void {
     $priv = dirTemporario() . '/privado';
     mkdir($priv . '/envios-novidades', 0700, true);
     $agora = 1_800_000_000;
-    file_put_contents($priv . '/envios-novidades/' . str_repeat('a', 64) . '.json',
+    $nome = d26_avisar_nome_registro('1.2.0.0'); // o nome real do registro de uma versão (N-2): a marca sai com ele
+    file_put_contents($priv . '/envios-novidades/' . $nome . '.json',
         json_encode(['codigos' => [d26_avisar_codigo(sprintf('%032x', 1))], 'fim' => null, 'versao' => '1.2.0.0', 'toque' => $agora - 8 * 86400]));
     $enviados = [];
     $pausas = [];
     $base = avisarOpcoes($priv, [avisarConta(1), avisarConta(2)], $enviados, $pausas, ['agora' => $agora]);
     $hash = d26_avisar_simular($base)['hash'];
     $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
-    igual(null, $r['parou'], 'não recusa');
-    igual(2, count($enviados), 'envia para os dois');
-    verdadeiro(!is_file($priv . '/envios-novidades/' . str_repeat('a', 64) . '.json'), 'o registro travado de 8 dias saiu');
+    igual('registro-podado', $r['parou'], 'a retomada da versão podada é recusada (antes do N-2 este teste usava outro nome e não via a marca)');
+    igual([], $enviados, 'nada sai, nem para quem já recebeu');
+    verdadeiro(!is_file($priv . '/envios-novidades/' . $nome . '.json'), 'o registro travado de 8 dias saiu (a faxina o tirou)');
+    verdadeiro(is_file($priv . '/envios-novidades/podado-' . $nome . '.marca'), 'e deixou a marca');
 }, false);
 
 teste('avisar-novidades [seg 3]: o registro grava a versão e o último toque, além do fim', function (): void {
@@ -1094,6 +1096,57 @@ teste('avisar-novidades [N-2]: envio parado há mais de 7 dias é podado; a faxi
     naoContem('aluno1', (string) file_get_contents($priv . '/envios-novidades/podado-' . $nome . '.marca'), 'sem login');
     $s = d26_avisar_simular($base);
     igual(true, $s['podado'] ?? null, 'o simular mostra que a versão está podada');
+}, false);
+
+// ---- N-12 (CISO 4ª rev.): a marca podada vale para a janela, não só para a versão no ar. Um 1º envio parado e podado
+// não pode virar outro "primeiro envio" para todos quando sai uma versão nova. Nome começa com "avisar-novidades [N-12]".
+
+teste('avisar-novidades [N-12]: 1º envio parado e podado; uma versão nova não gera outro "primeiro envio" para todos', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv . '/envios-novidades', 0700, true);
+    $agora = 1_800_000_000;
+    $nome = d26_avisar_nome_registro('1.2.0.0');
+    file_put_contents($priv . '/envios-novidades/' . $nome . '.json',
+        json_encode(['codigos' => [d26_avisar_codigo(sprintf('%032x', 1))], 'fim' => null, 'versao' => '1.2.0.0', 'primeiro' => true, 'toque' => $agora - 8 * 86400]));
+    file_put_contents($priv . '/novidades.chave', str_repeat('c', 64));
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1), avisarConta(2)], $enviados, $pausas, ['agora' => $agora]);
+    // O 1º envio da 1.2.0.0 para no teto e fica parado: a faxina de mais de 7 dias o poda e deixa a marca (N-2).
+    $r1 = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => d26_avisar_simular($base)['hash']]));
+    igual('registro-podado', $r1['parou'], 'a 1.2.0.0 podada não é retomada');
+    igual([], $enviados, 'nada sai da 1.2.0.0');
+    // Sai a 1.3.0.0, sem ultimo.json (nenhum envio terminou). Não pode haver outro "primeiro envio" para todos.
+    $historico = array_merge([['versao' => '1.3.0.0', 'novidades' => ['Novo: outra coisa']]], avisarHistorico());
+    $nova = array_merge($base, ['versaoNoAr' => '1.3.0.0', 'historico' => $historico]);
+    $s = d26_avisar_simular($nova);
+    igual(true, $s['podado'] ?? null, 'o simular da versão nova mostra o 1º envio podado');
+    $r = d26_avisar_enviar(array_merge($nova, ['hashConfirmar' => $s['hash']]));
+    igual('registro-podado', $r['parou'], 'a versão nova recusa o 1º envio por causa da marca podada');
+    igual([], $enviados, 'ninguém recebe um segundo "primeiro envio"');
+}, false);
+
+teste('avisar-novidades [N-12]: versão nova com envio anterior concluído recusa a janela que tem envio podado', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv . '/envios-novidades', 0700, true);
+    $agora = 1_800_000_000;
+    $nome = d26_avisar_nome_registro('1.2.0.0');
+    file_put_contents($priv . '/envios-novidades/' . $nome . '.json',
+        json_encode(['codigos' => [d26_avisar_codigo(sprintf('%032x', 1))], 'fim' => null, 'versao' => '1.2.0.0', 'toque' => $agora - 8 * 86400]));
+    file_put_contents($priv . '/envios-novidades/ultimo.json', json_encode(['versao' => '1.1.0.0']));
+    file_put_contents($priv . '/novidades.chave', str_repeat('c', 64));
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1), avisarConta(2)], $enviados, $pausas, ['agora' => $agora, 'versaoNoAr' => '1.2.0.0']);
+    d26_novidades_faxina($priv . '/envios-novidades', $agora); // a poda do N-2: a 1.2.0.0 parada sai e deixa a marca
+    verdadeiro(is_file($priv . '/envios-novidades/podado-' . $nome . '.marca'), 'a marca da 1.2.0.0 existe');
+    $historico = array_merge([['versao' => '1.3.0.0', 'novidades' => ['Novo: outra coisa']]], avisarHistorico());
+    $nova = array_merge($base, ['versaoNoAr' => '1.3.0.0', 'historico' => $historico]);
+    $s = d26_avisar_simular($nova);
+    igual(true, $s['podado'] ?? null, 'a janela tem versão podada: o simular mostra');
+    $r = d26_avisar_enviar(array_merge($nova, ['hashConfirmar' => $s['hash']]));
+    igual('registro-podado', $r['parou'], 'a janela com a versão podada é recusada');
+    igual([], $enviados, 'nada sai');
 }, false);
 
 // ---- N-2 (2ª parte): a guarda da marca podada não pode ler $somente antes de atribuí-la -------------------------

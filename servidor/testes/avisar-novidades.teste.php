@@ -1,0 +1,528 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/apoio/nucleo.php';
+require_once RAIZ_REPO . '/servidor/cli/avisar-novidades.php';
+
+// EMN-F6: CLI do envio de novidades. O núcleo puro recebe a montadora, o relógio, a pausa e o envio injetados;
+// nenhum teste abre conexão. O SMTP real só aparece no teste de subprocesso, que recusa antes de conectar.
+
+/** Conta de teste: uid de 32 hex, e-mail que não é real, e os campos que a triagem lê. */
+function avisarConta(int $n, array $extra = []): array
+{
+    return array_merge([
+        'usuario' => 'aluno' . $n,
+        'uid' => sprintf('%032x', $n),
+        'email' => 'aluno' . $n . '@dominio-de-teste.com',
+        'admin' => false,
+        'ativo' => true,
+        'ultimoLogin' => '2026-11-30T10:00:00+00:00',
+    ], $extra);
+}
+
+/** Histórico de versao.json de teste: versão no ar 1.2.0.0 com item, e 1.1.0.0 só técnica. */
+function avisarHistorico(): array
+{
+    return [
+        ['versao' => '1.2.0.0', 'novidades' => ['Novo: prova de direito civil', 'Melhoria técnica']],
+        ['versao' => '1.1.0.0', 'novidades' => ['Corrigido: link do glossário']],
+        ['versao' => '1.0.0.0', 'novidades' => ['Melhoria técnica']],
+    ];
+}
+
+/** Opções do núcleo com envio falso que anota o que sairia (sem e-mail no log, só o destinatário na lista). */
+function avisarOpcoes(string $priv, array $contas, array &$enviados, array &$pausas, array $extra = []): array
+{
+    return array_merge([
+        'priv' => $priv,
+        'versaoNoAr' => '1.2.0.0',
+        'historico' => avisarHistorico(),
+        'contas' => $contas,
+        'somenteAdmin' => false,
+        'agora' => 1_800_000_000,
+        'geralLigada' => true,
+        'hashConfirmar' => null,
+        'pausa' => static function (int $s) use (&$pausas): void {
+            $pausas[] = $s;
+        },
+        'enviar' => static function (array $msg) use (&$enviados): void {
+            $enviados[] = $msg;
+        },
+        'montadora' => static fn (array $dados): array => [
+            'destinatario' => $dados['destinatario'],
+            'assunto' => 'x',
+            'corpo' => implode("\n", $dados['itens']),
+            'cabecalhos' => [],
+            'primeiroEnvio' => $dados['primeiroEnvio'],
+        ],
+        'linkSair' => static fn (string $uid, string $login): string => 'https://exemplo.invalid/sair?uid=' . $uid,
+    ], $extra);
+}
+
+// ---- Triagem (D3, por preferência e por domínio reservado) ----------------------------------------------
+
+teste('avisar-novidades: triagem exclui domínio reservado, desligado, nunca entrou, inativo e sem e-mail, e conta', function (): void {
+    $contas = [
+        avisarConta(1),
+        avisarConta(2, ['email' => 'aluno2@example.com']),
+        avisarConta(3, ['avisoNovidades' => false]),
+        avisarConta(4, ['ultimoLogin' => null]),
+        avisarConta(5, ['ativo' => false]),
+        avisarConta(6, ['email' => null]),
+        avisarConta(7, ['avisoNovidades' => true]),
+    ];
+    $t = d26_avisar_triagem($contas, false);
+    igual(2, count($t['alvos']), 'alvos');
+    igual(['aluno1', 'aluno7'], array_column($t['alvos'], 'login'), 'logins dos alvos');
+    igual(1, $t['excluidos']['reservado'], 'reservado');
+    igual(1, $t['excluidos']['desligado'], 'desligado');
+    igual(1, $t['excluidos']['nuncaEntrou'], 'nunca entrou (D3)');
+    igual(1, $t['excluidos']['inativo'], 'inativo');
+    igual(1, $t['excluidos']['semEmail'], 'sem e-mail');
+}, false);
+
+teste('avisar-novidades: conta sem avisoNovidades vale ligada (campo ausente)', function (): void {
+    $t = d26_avisar_triagem([avisarConta(1)], false);
+    igual(1, count($t['alvos']), 'campo ausente vale ligado');
+}, false);
+
+teste('avisar-novidades: somente-admin filtra antes da triagem e deixa de fora os alunos', function (): void {
+    $contas = [avisarConta(1), avisarConta(2, ['admin' => true])];
+    $t = d26_avisar_triagem($contas, true);
+    igual(['aluno2'], array_column($t['alvos'], 'login'), 'só o admin');
+}, false);
+
+// ---- Corpo (versão no ar, só técnica e desde o último envio) -----------------------------------------
+
+teste('avisar-novidades: 1º envio usa só a versão no ar e tira a "Melhoria técnica"', function (): void {
+    $c = d26_avisar_corpo(avisarHistorico(), '1.2.0.0', null);
+    igual(['Novo: prova de direito civil'], $c['itens'], 'só o item não técnico da versão no ar');
+}, false);
+
+teste('avisar-novidades: versão só técnica não gera corpo (recusa "nada a enviar")', function (): void {
+    $hist = [['versao' => '1.2.0.0', 'novidades' => ['Melhoria técnica']]];
+    igual(null, d26_avisar_corpo($hist, '1.2.0.0', null), 'só técnica');
+}, false);
+
+teste('avisar-novidades: envio seguinte reúne as versões desde o último, até a versão no ar', function (): void {
+    $c = d26_avisar_corpo(avisarHistorico(), '1.2.0.0', '1.0.0.0');
+    igual(['Novo: prova de direito civil', 'Corrigido: link do glossário'], $c['itens'], 'desde 1.0.0.0');
+    igual(null, d26_avisar_corpo(avisarHistorico(), '1.2.0.0', '1.2.0.0'), 'já enviado até a versão no ar');
+}, false);
+
+// ---- Hash (confirma o conteúdo, nunca endereço) ------------------------------------------------------------
+
+teste('avisar-novidades: hash é estável para o mesmo conteúdo e muda quando o corpo muda', function (): void {
+    $a = d26_avisar_hash('1.2.0.0', 'assunto', ['um'], ['c1'], true);
+    igual($a, d26_avisar_hash('1.2.0.0', 'assunto', ['um'], ['c1'], true), 'mesmo conteúdo');
+    verdadeiro($a !== d26_avisar_hash('1.2.0.0', 'assunto', ['dois'], ['c1'], true), 'corpo diferente muda o hash');
+    igual(64, strlen($a), 'sha256 em hex');
+}, false);
+
+// ---- Simular (não conecta, não mostra endereço) -----------------------------------------------------------
+
+teste('avisar-novidades: simular não envia, mostra assunto, corpo, contagens e hash, e nenhum endereço', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $contas = [avisarConta(1), avisarConta(2, ['email' => 'aluno2@example.com'])];
+    $resumo = d26_avisar_simular(avisarOpcoes($priv, $contas, $enviados, $pausas));
+    igual([], $enviados, 'simular não envia');
+    igual(1, $resumo['destinatarios'], 'número de destinatários');
+    igual(1, $resumo['excluidos']['reservado'], 'excluído por domínio reservado');
+    igual(64, strlen($resumo['hash']), 'hash');
+    $texto = d26_avisar_texto_simular($resumo);
+    contem('Novo: prova de direito civil', $texto, 'corpo');
+    contem($resumo['hash'], $texto, 'hash na saída');
+    naoContem('aluno1@dominio-de-teste.com', $texto, 'sem endereço');
+    naoContem('aluno2@example.com', $texto, 'sem endereço reservado');
+}, false);
+
+// ---- Envio: recusas e chave geral -------------------------------------------------------------------------
+
+teste('avisar-novidades: enviar sem hash ou com hash diferente recusa e não envia nada', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $r = d26_avisar_enviar(avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas, ['hashConfirmar' => 'errado']));
+    igual('hash', $r['parou'], 'hash diferente');
+    igual([], $enviados, 'zero envio');
+    $r = d26_avisar_enviar(avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas, ['hashConfirmar' => null]));
+    igual('hash', $r['parou'], 'sem hash');
+    igual([], $enviados, 'zero envio sem hash');
+}, false);
+
+teste('avisar-novidades: chave geral desligada envia zero, mesmo com o hash certo', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    $r = d26_avisar_enviar(array_merge($base, ['geralLigada' => false, 'hashConfirmar' => $hash]));
+    igual('desligada', $r['parou'], 'parou pela chave geral');
+    igual([], $enviados, 'zero envio');
+}, false);
+
+teste('avisar-novidades: aluno desligado e domínio reservado não recebem, mesmo com o envio ligado', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $contas = [avisarConta(1), avisarConta(2, ['avisoNovidades' => false]), avisarConta(3, ['email' => 'x@localhost'])];
+    $base = avisarOpcoes($priv, $contas, $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual(1, count($enviados), 'só o aluno 1');
+    igual('aluno1@dominio-de-teste.com', $enviados[0]['destinatario'], 'destinatário certo');
+}, false);
+
+// ---- Lote, pausa e subtetos (relógio e pausa injetados) -----------------------------------------------
+
+teste('avisar-novidades: lote de 20 com pausa de 60 s entre lotes, relógio injetado, sem pausa depois do último', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $contas = [];
+    for ($i = 1; $i <= 40; $i++) {
+        $contas[] = avisarConta($i);
+    }
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, $contas, $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual(40, count($enviados), 'todos enviados (40 é o sub-teto do dia)');
+    igual([60], $pausas, 'pausa antes do 21º, e nenhuma depois do último');
+    igual(null, $r['parou'], 'concluiu');
+}, false);
+
+teste('avisar-novidades: sub-teto novidades de 40 por 24 h, e o restante sai no dia seguinte sem repetir', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $contas = [];
+    for ($i = 1; $i <= 45; $i++) {
+        $contas[] = avisarConta($i);
+    }
+    $enviados = [];
+    $pausas = [];
+    $agora = 1_800_000_000;
+    $base = avisarOpcoes($priv, $contas, $enviados, $pausas, ['agora' => $agora]);
+    $hash = d26_avisar_simular($base)['hash'];
+    $r1 = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual(40, count($enviados), 'primeiro dia: 40');
+    igual('teto-sub', $r1['parou'], 'parou no sub-teto');
+    $r2 = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual(40, count($enviados), 'mesmo dia: nada a mais');
+    igual('teto-sub', $r2['parou'], 'mesmo dia: continua parado');
+    $r3 = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash, 'agora' => $agora + 86401]));
+    igual(45, count($enviados), 'dia seguinte: sai o resto');
+    igual(null, $r3['parou'], 'concluiu');
+    igual(45, count(array_unique(array_column($enviados, 'destinatario'))), 'nenhum repetido');
+}, false);
+
+teste('avisar-novidades: teto total do site (100 em 24 h) para o envio antes de qualquer mensagem', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $agora = 1_800_000_000;
+    for ($i = 0; $i < 100; $i++) {
+        verdadeiro(d26_limite_envio_total($priv, $agora), "preenche o total $i");
+    }
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas, ['agora' => $agora]);
+    $hash = d26_avisar_simular($base)['hash'];
+    $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual('teto-total', $r['parou'], 'parou no total');
+    igual([], $enviados, 'zero envio');
+}, false);
+
+// ---- Retomada sem repetir, registro por código e poda --------------------------------------------------
+
+teste('avisar-novidades: falha no meio não repete o que saiu; o registro guarda código, nunca e-mail', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $contas = [avisarConta(1), avisarConta(2), avisarConta(3), avisarConta(4)];
+    $enviados = [];
+    $pausas = [];
+    $contagem = 0;
+    $base = avisarOpcoes($priv, $contas, $enviados, $pausas);
+    $falha = array_merge($base, [
+        'enviar' => static function (array $msg) use (&$enviados, &$contagem): void {
+            $contagem++;
+            if ($contagem === 3) {
+                throw new D26EnvioFalhou('teste');
+            }
+            $enviados[] = $msg;
+        },
+    ]);
+    $hash = d26_avisar_simular($base)['hash'];
+    $r1 = d26_avisar_enviar(array_merge($falha, ['hashConfirmar' => $hash]));
+    igual('falha', $r1['parou'], 'parou na falha');
+    $r2 = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual(null, $r2['parou'], 'retoma e conclui');
+    $destinos = array_column($enviados, 'destinatario');
+    igual(count($destinos), count(array_unique($destinos)), 'nenhum destinatário repetido');
+    $registro = '';
+    foreach (glob($priv . '/envios-novidades/*.json') ?: [] as $arq) {
+        $registro .= (string) file_get_contents($arq);
+    }
+    naoContem('aluno1@dominio-de-teste.com', $registro, 'registro sem e-mail');
+    contem(d26_avisar_codigo(sprintf('%032x', 1)), $registro, 'registro guarda o código');
+}, false);
+
+teste('avisar-novidades: código do registro é outra derivação, nunca o token de descadastro', function (): void {
+    $uid = sprintf('%032x', 9);
+    verdadeiro(d26_avisar_codigo($uid) !== hash_hmac('sha256', $uid, 'qualquer-chave'), 'derivação própria');
+    igual(64, strlen(d26_avisar_codigo($uid)), 'sha256 em hex');
+}, false);
+
+teste('avisar-novidades: poda tira registro com fim há mais de 7 dias, mantém o recente e o em curso', function (): void {
+    $agora = 1_800_000_000;
+    $dia = 86400;
+    $registros = [
+        'velho' => ['codigos' => [], 'fim' => $agora - 8 * $dia],
+        'limite' => ['codigos' => [], 'fim' => $agora - 7 * $dia],
+        'recente' => ['codigos' => [], 'fim' => $agora - 2 * $dia],
+        'em-curso' => ['codigos' => [], 'fim' => null],
+    ];
+    $mantidos = array_keys(d26_avisar_podar($registros, $agora));
+    igual(['limite', 'recente', 'em-curso'], $mantidos, 'poda em 7 dias');
+}, false);
+
+// ---- Primeiro envio, somente admin e montadora ---------------------------------------------------------
+
+teste('avisar-novidades: primeiro envio leva a frase (d); depois do envio completo o próximo não leva', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $flags = [];
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas, [
+        'montadora' => static function (array $dados) use (&$flags): array {
+            $flags[] = $dados['primeiroEnvio'];
+            return ['destinatario' => $dados['destinatario'], 'assunto' => 'x', 'corpo' => 'c', 'cabecalhos' => []];
+        },
+    ]);
+    $hash = d26_avisar_simular($base)['hash'];
+    d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual([true], $flags, '1º envio');
+    verdadeiro(is_file($priv . '/envios-novidades/ultimo.json'), 'ultimo.json nasce no 1º envio completo');
+    $flags = [];
+    $base2 = array_merge($base, [
+        'versaoNoAr' => '1.3.0.0',
+        'historico' => array_merge([['versao' => '1.3.0.0', 'novidades' => ['Novo: nova prova']]], avisarHistorico()),
+    ]);
+    $hash2 = d26_avisar_simular($base2)['hash'];
+    d26_avisar_enviar(array_merge($base2, ['hashConfirmar' => $hash2]));
+    igual([false], $flags, 'envio seguinte');
+}, false);
+
+teste('avisar-novidades: somente-admin não grava registro nem ultimo.json, e não consome o 1º envio dos alunos', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $contas = [avisarConta(1), avisarConta(2, ['admin' => true])];
+    $base = avisarOpcoes($priv, $contas, $enviados, $pausas, ['somenteAdmin' => true]);
+    $hash = d26_avisar_simular($base)['hash'];
+    d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual(1, count($enviados), 'só o admin');
+    verdadeiro(!is_file($priv . '/envios-novidades/ultimo.json'), 'sem ultimo.json');
+    igual([], glob($priv . '/envios-novidades/*.json') ?: [], 'sem registro');
+}, false);
+
+teste('avisar-novidades: montadora ausente recusa e envia zero (falha fechada, LIGAR-F3)', function (): void {
+    verdadeiro(d26_avisar_montadora('d26_funcao_que_nao_existe_xyz') === null, 'nome inexistente');
+    verdadeiro(is_callable(d26_avisar_montadora('strlen')), 'nome existente devolve chamável');
+}, false);
+
+// ---- Subprocesso: recusas antes de qualquer conexão ---------------------------------------------------
+
+teste('avisar-novidades: --enviar sem --confirmar sai com erro e não conecta', function (): void {
+    [$dir, $priv] = cliPrivComContas(['admin' => ['admin' => true]]);
+    [$codigo, $saida, $erro] = rodarCliScript('avisar-novidades.php', [$priv, '--enviar', '--versao=' . $dir . '/nao.json'], '');
+    igual(1, $codigo, 'sai com erro');
+    naoContem('aluno', $saida . $erro, 'sem endereço na saída');
+}, false);
+
+teste('avisar-novidades: --simular e --enviar juntos são recusados', function (): void {
+    [$dir, $priv] = cliPrivComContas(['admin' => ['admin' => true]]);
+    [$codigo] = rodarCliScript('avisar-novidades.php', [$priv, '--simular', '--enviar', '--versao=' . $dir . '/nao.json'], '');
+    igual(1, $codigo, 'recusa o par');
+}, false);
+
+teste('avisar-novidades: publicar.sh não cita o CLI', function (): void {
+    naoContem('avisar-novidades', (string) file_get_contents(RAIZ_REPO . '/scripts/publicar.sh'), 'publicar.sh');
+}, false);
+
+// ---- Segurança (revisão de 01/12): um teste vermelho por item ----------------------------------------
+
+teste('avisar-novidades [seg 1]: preferência mudada depois do --simular invalida o hash; --enviar com o hash antigo recusa', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1), avisarConta(2)], $enviados, $pausas);
+    $hashAntigo = d26_avisar_simular($base)['hash'];
+    $depois = [avisarConta(1), avisarConta(2, ['avisoNovidades' => false])];
+    $r = d26_avisar_enviar(avisarOpcoes($priv, $depois, $enviados, $pausas, ['hashConfirmar' => $hashAntigo]));
+    igual('hash', $r['parou'], 'hash antigo recusado');
+    igual([], $enviados, 'zero envio');
+}, false);
+
+teste('avisar-novidades [seg 2]: falha no 2º envio não grava o código dele; na retomada, o 2º recebe', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $contas = [avisarConta(1), avisarConta(2), avisarConta(3)];
+    $enviados = [];
+    $pausas = [];
+    $n = 0;
+    $base = avisarOpcoes($priv, $contas, $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    $falha = array_merge($base, [
+        'enviar' => static function (array $msg) use (&$enviados, &$n): void {
+            $n++;
+            if ($n === 2) {
+                throw new D26EnvioFalhou('teste');
+            }
+            $enviados[] = $msg;
+        },
+    ]);
+    $r1 = d26_avisar_enviar(array_merge($falha, ['hashConfirmar' => $hash]));
+    igual('falha', $r1['parou'], 'parou na falha');
+    igual(1, $r1['falhas'], 'uma falha contada');
+    $registro = (string) @file_get_contents($priv . '/envios-novidades/' . $hash . '.json');
+    naoContem(d26_avisar_codigo(sprintf('%032x', 2)), $registro, 'código do 2º não ficou gravado');
+    $r2 = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual(null, $r2['parou'], 'retoma e conclui');
+    igual(
+        ['aluno1@dominio-de-teste.com', 'aluno2@dominio-de-teste.com', 'aluno3@dominio-de-teste.com'],
+        array_column($enviados, 'destinatario'),
+        'o 2º recebe na retomada, sem repetir o 1º'
+    );
+}, false);
+
+teste('avisar-novidades [seg 3]: registro em curso de outra versão recusa --enviar, sem endereço', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv . '/envios-novidades', 0700, true);
+    file_put_contents($priv . '/envios-novidades/' . str_repeat('a', 64) . '.json',
+        json_encode(['codigos' => [d26_avisar_codigo(sprintf('%032x', 1))], 'fim' => null]));
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1), avisarConta(2)], $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual('outro-envio-aberto', $r['parou'], 'recusa com mensagem própria');
+    igual([], $enviados, 'zero envio');
+    naoContem('aluno1@dominio-de-teste.com', json_encode($r), 'sem endereço no resultado');
+}, false);
+
+teste('avisar-novidades [seg 4]: faxina apaga registro com fim há mais de 7 dias, só em envios-novidades, relógio injetado', function (): void {
+    $priv = dirTemporario() . '/privado';
+    $dir = $priv . '/envios-novidades';
+    mkdir($dir, 0700, true);
+    $agora = 1_800_000_000;
+    $dia = 86400;
+    $gravar = static fn (string $nome, ?int $fim) => file_put_contents("$dir/$nome.json", json_encode(['codigos' => [], 'fim' => $fim]));
+    $gravar('oito', $agora - 8 * $dia);
+    $gravar('seis', $agora - 6 * $dia);
+    $gravar('curso', null);
+    file_put_contents($priv . '/fora.json', json_encode(['codigos' => [], 'fim' => $agora - 30 * $dia]));
+    $enviados = [];
+    $pausas = [];
+    d26_avisar_simular(avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas, ['agora' => $agora]));
+    verdadeiro(!is_file("$dir/oito.json"), 'oito dias some');
+    verdadeiro(is_file("$dir/seis.json"), 'seis dias fica');
+    verdadeiro(is_file("$dir/curso.json"), 'sem fim fica');
+    verdadeiro(is_file($priv . '/fora.json'), 'fora de envios-novidades fica');
+}, false);
+
+teste('avisar-novidades [seg 5]: ativo ausente conta como inativa (critério de contas.php, === true)', function (): void {
+    $c = avisarConta(1);
+    unset($c['ativo']);
+    $t = d26_avisar_triagem([$c], false);
+    igual(0, count($t['alvos']), 'sem alvo');
+    igual(1, $t['excluidos']['inativo'], 'contada como inativa');
+}, false);
+
+// ---- Montadora REAL + SMTP falso (F3 já no ramo) --------------------------------------------------------
+
+/** SMTP falso do teste, no mesmo padrão de correio.teste.php (que não é carregado aqui para não duplicar testes). */
+function avisarSmtpFalso(array $roteiro): array
+{
+    $dir = dirTemporario();
+    $arqRoteiro = $dir . '/roteiro.json';
+    $conversa = $dir . '/conversa.bin';
+    file_put_contents($arqRoteiro, json_encode($roteiro, JSON_THROW_ON_ERROR));
+    $pipes = [];
+    $proc = proc_open(
+        [PHP_BINARY, RAIZ_REPO . '/servidor/testes/apoio/smtpFalso.php', $arqRoteiro, $conversa],
+        [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['file', $dir . '/falso.err', 'w']],
+        $pipes
+    );
+    if (!is_resource($proc)) {
+        falhar('smtp falso não iniciou');
+    }
+    $linha = fgets($pipes[1]);
+    $porta = $linha === false ? 0 : (int) trim($linha);
+    if ($porta <= 0) {
+        falhar('smtp falso não informou a porta');
+    }
+    return ['proc' => $proc, 'pipes' => $pipes, 'porta' => $porta, 'conversa' => $conversa];
+}
+
+function avisarSmtpFalsoFechar(array $falso): void
+{
+    foreach ($falso['pipes'] as $pipe) {
+        if (is_resource($pipe)) {
+            fclose($pipe);
+        }
+    }
+    if (is_resource($falso['proc'])) {
+        proc_terminate($falso['proc']);
+        proc_close($falso['proc']);
+    }
+}
+
+teste('avisar-novidades: --somente-admin com a montadora REAL entrega ao admin pelo SMTP falso, sem registro', function (): void {
+    require_once RAIZ_REPO . '/public/api/nucleo/correio.php';
+    $dir = dirTemporario();
+    $priv = $dir . '/privado';
+    mkdir($priv, 0700, true);
+    d26_garantir_estrutura($priv);
+    file_put_contents($priv . '/smtp.usuario', 'caixa-dona@dominio-de-teste.com');
+    file_put_contents($priv . '/smtp.senha', 'SenhaSmtpSinteticaAvisar-1');
+    chmod($priv . '/smtp.usuario', 0600);
+    chmod($priv . '/smtp.senha', 0600);
+    $falso = avisarSmtpFalso(['ehlo' => ['250-smtp.falso.teste', '250 AUTH LOGIN']]);
+    try {
+        $enviados = [];
+        $pausas = [];
+        $contas = [avisarConta(1), avisarConta(2, ['admin' => true, 'email' => 'admin@dominio-de-teste.com'])];
+        $base = avisarOpcoes($priv, $contas, $enviados, $pausas, [
+            'somenteAdmin' => true,
+            'montadora' => d26_avisar_montadora('d26_correio_msg_novidades'),
+            'linkSair' => static fn (string $uid, string $login): string => 'https://exemplo.invalid/sair?uid=' . $uid,
+            'enviar' => static function (array $msg) use ($priv, $falso): void {
+                d26_correio_enviar($msg, $priv, ['endereco' => 'tcp://127.0.0.1:' . $falso['porta'], 'tls' => false]);
+            },
+        ]);
+        igual(true, $base['montadora'] !== null, 'montadora real encontrada');
+        $hash = d26_avisar_simular($base)['hash'];
+        $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+        igual(1, $r['enviados'], 'só o admin');
+        igual(null, $r['parou'], 'concluiu');
+        $conversa = (string) @file_get_contents($falso['conversa']);
+        contem('RCPT TO:<admin@dominio-de-teste.com>', $conversa, 'destinatário é o admin');
+        contem('List-Unsubscribe: <https://exemplo.invalid/sair?uid=', $conversa, 'cabeçalho de descadastro');
+        contem('Subject: ', $conversa, 'cabeçalho Subject no fio');
+        igual(D26_AVISAR_ASSUNTO, d26_correio_msg_novidades(['destinatario' => 'x@dominio-de-teste.com', 'itens' => ['Novo: x'], 'primeiroEnvio' => false, 'linkSair' => 'https://exemplo.invalid/s?t=1', 'linkAviso' => null])['assunto'], 'assunto da F3 é o do CLI');
+        naoContem('aluno1@dominio-de-teste.com', $conversa, 'aluno fora');
+        verdadeiro(glob($priv . '/envios-novidades/*.json') === [], 'somente-admin sem registro');
+        verdadeiro(!is_file($priv . '/envios-novidades/ultimo.json'), 'somente-admin sem ultimo.json');
+    } finally {
+        avisarSmtpFalsoFechar($falso);
+    }
+}, true, true);

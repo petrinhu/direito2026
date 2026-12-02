@@ -12,7 +12,7 @@ import { definirRoteiroSmtp, PRIVADO, resetarPrivado } from './apoio/ambiente';
 import { appendFileSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { capturar, entrarNoApp, esperarApp, esperarEntrada, preencherEntrada } from './apoio/acoes';
-import { CONTA_ADMIN, ORIGEM, REMETENTE_DO_SITE } from './apoio/constantes';
+import { CONTA_ADMIN, ORIGEM, ORIGEM_NO_EMAIL, REMETENTE_DO_SITE } from './apoio/constantes';
 import { forcarLimite } from './apoio/limiteForcado';
 import {
   caminhoDoLinkNoCorpo,
@@ -91,7 +91,10 @@ const e1Corpo = (login: string): string =>
     '',
     'Se você não esperava esta mensagem, pode ignorá-la.',
     '',
-    'Seu e-mail fica guardado para enviar links de acesso como este e avisos de novidades do site, e é apagado quando a conta é excluída. Se não quiser esses avisos, use o link para parar de receber que vem em cada um. Não responda a este e-mail. Se você responder, a mensagem chega a quem administra o site e é tratada só para atender ao seu pedido.'
+    'Seu e-mail fica guardado para enviar links de acesso como este e avisos de novidades do site, e é apagado quando a conta é excluída. Se não quiser esses avisos, use o link para parar de receber que vem em cada um. Não responda a este e-mail. Se você responder, a mensagem chega a quem administra o site e é tratada só para atender ao seu pedido.',
+    '',
+    'Como o site cuida dos seus dados:',
+    `${ORIGEM_NO_EMAIL}/api/privacidade.php`
   ].join('\n');
 const E2_ASSUNTO = 'Link para criar uma senha nova';
 const e2Corpo = (login: string): string =>

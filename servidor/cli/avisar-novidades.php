@@ -326,7 +326,9 @@ function d26_avisar_enviar(array $o): array
         $res['parou'] = 'hash';
         return $res;
     }
+    $somente = $o['somenteAdmin'];
     // N-2: a versão deste envio parado foi podada pela faxina: recusa, para não reenviar a quem já recebeu.
+    // O somente-admin não grava registro, então não reenvia a ninguém e não é recusado por esta marca.
     if (!$somente && is_file($p['dir'] . '/podado-' . $p['nome'] . '.marca')) {
         $res['parou'] = 'registro-podado';
         return $res;
@@ -339,7 +341,6 @@ function d26_avisar_enviar(array $o): array
     }
     // I1: o endpoint público só LÊ a chave. Quem a cria antes do 1º envio é este CLI, explicitamente.
     d26_novidades_chave_criar($o['priv']);
-    $somente = $o['somenteAdmin'];
     // SEG2/B-1: a trava é por VERSÃO. Invariante: só um processo grava o registro desta versão por vez; dois hashes da
     // mesma versão (H1 e H2) nunca rodam juntos, senão duplicariam. Outro processo da versão recusa, sem esperar.
     $trava = $somente ? null : d26_avisar_trava($p['dir'], $p['nome']);

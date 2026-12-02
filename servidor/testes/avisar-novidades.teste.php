@@ -1096,6 +1096,66 @@ teste('avisar-novidades [N-2]: envio parado há mais de 7 dias é podado; a faxi
     igual(true, $s['podado'] ?? null, 'o simular mostra que a versão está podada');
 }, false);
 
+// ---- N-2 (2ª parte): a guarda da marca podada não pode ler $somente antes de atribuí-la -------------------------
+
+/** Cenário com a marca podada da 1.2.0.0 presente e sem registro: admin e aluno, envio já confirmado pelo hash. */
+function avisarCenarioPodadoComMarca(string $priv, array &$enviados, array &$pausas, bool $somenteAdmin): array
+{
+    mkdir($priv . '/envios-novidades', 0700, true);
+    file_put_contents($priv . '/envios-novidades/podado-' . d26_avisar_nome_registro('1.2.0.0') . '.marca',
+        json_encode(['versao' => '1.2.0.0', 'total' => 1]));
+    file_put_contents($priv . '/novidades.chave', str_repeat('c', 64));
+    return avisarOpcoes($priv, [avisarConta(1), avisarConta(2, ['admin' => true])], $enviados, $pausas, [
+        'agora' => 1_800_000_000,
+        'somenteAdmin' => $somenteAdmin,
+    ]);
+}
+
+teste('avisar-novidades [N-2b]: --somente-admin com a marca podada não é recusado e não emite warning nem notice', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $base = avisarCenarioPodadoComMarca($priv, $enviados, $pausas, true);
+    $avisos = [];
+    set_error_handler(static function (int $nivel, string $msg) use (&$avisos): bool {
+        $avisos[] = 'nível ' . $nivel . ': ' . $msg;
+        return true;
+    });
+    try {
+        $hash = d26_avisar_simular($base)['hash'];
+        $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    } finally {
+        restore_error_handler();
+    }
+    igual([], $avisos, 'nenhum warning nem notice no --somente-admin');
+    igual(null, $r['parou'], 'a marca podada não recusa o envio só ao admin');
+    igual(1, count($enviados), 'só o admin recebe');
+    verdadeiro(!is_file($priv . '/envios-novidades/ultimo.json'), 'sem ultimo.json');
+}, false);
+
+teste('avisar-novidades [N-2c]: envio normal, sem --somente-admin, com a marca podada segue recusado, sem warning', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $base = avisarCenarioPodadoComMarca($priv, $enviados, $pausas, false);
+    $avisos = [];
+    set_error_handler(static function (int $nivel, string $msg) use (&$avisos): bool {
+        $avisos[] = 'nível ' . $nivel . ': ' . $msg;
+        return true;
+    });
+    try {
+        $hash = d26_avisar_simular($base)['hash'];
+        $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    } finally {
+        restore_error_handler();
+    }
+    igual([], $avisos, 'nenhum warning nem notice no envio normal');
+    igual('registro-podado', $r['parou'], 'o envio normal com a marca segue recusado');
+    igual([], $enviados, 'nada sai');
+}, false);
+
 // ---- N-9 (CISO 3ª rev., delta f377c57): texto velho sobre "hash" como chave do registro, no CLI e no runbook ----
 
 teste('avisar-novidades [N-9]: o cabeçalho do CLI e o runbook não falam mais em "mesmo hash" nem em "trava do hash"', function (): void {

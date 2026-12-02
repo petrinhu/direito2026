@@ -202,3 +202,26 @@ teste('EMN-AUD avisos: cada ação de aviso do admin grava quem, o quê e quando
     verdadeiro($descadastros !== '' && strpos($descadastros, '127.0.0.1') === false && preg_match('/\b\d{1,3}(\.\d{1,3}){3}\b/', $descadastros) === 0, 'o registro de mudanças do aviso (painel) não guarda IP');
     $a->parar();
 });
+
+teste('EMN-AUD [R1]: excluir a conta apaga do log de avisos as linhas em que ela é o alvo, sem marca de 7 dias (API e função)', function (): void {
+    $a = avisosAmbiente('conta');
+    $a->semearUsuario('bia', 'SenhaBiaTeste123', false, false);
+    $admin = $a->entrar();
+    igual(200, $admin->post('/api/usuarios.php', ['acao' => 'avisos-geral', 'ligado' => true])->status, 'ligar a chave geral');
+    igual(200, $admin->post('/api/usuarios.php', ['acao' => 'avisos-ligar', 'usuario' => 'ana', 'confirmacaoAlunoPediu' => true])->status, 'religar ana');
+    igual(200, $admin->post('/api/usuarios.php', ['acao' => 'avisos-desligar', 'usuario' => 'bia'])->status, 'desligar bia');
+    $codAna = d26_aviso_codigo_uid(avisosContaDe($a, 'ana')['uid']);
+    $codBia = d26_aviso_codigo_uid(avisosContaDe($a, 'bia')['uid']);
+    igual(3, count(avisosLogLinhas($a)), 'três linhas antes: geral, ana e bia');
+    igual(200, $admin->post('/api/usuarios.php', ['acao' => 'excluir', 'usuario' => 'ana'])->status, 'excluir ana pela API');
+    $texto = (string) file_get_contents($a->priv . '/avisos-admin.jsonl');
+    naoContem($codAna, $texto, 'nenhuma linha de ana sobrou');
+    naoContem('excluida', $texto, 'nenhuma marca de exclusão de 7 dias');
+    igual(2, count(avisosLogLinhas($a)), 'sobram a geral e a de bia, sem tocar nelas');
+    verdadeiro(str_contains($texto, $codBia), 'a linha de bia continua');
+    igual('excluida', d26_contas_excluir($a->priv, 'bia'), 'excluir bia pela função');
+    $texto = (string) file_get_contents($a->priv . '/avisos-admin.jsonl');
+    naoContem($codBia, $texto, 'a linha de bia saiu pela função também');
+    igual(1, count(avisosLogLinhas($a)), 'sobra só a linha da chave geral');
+    $a->parar();
+});

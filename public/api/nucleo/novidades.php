@@ -211,17 +211,33 @@ function d26_aviso_registrar(string $priv, array $conta, bool $ligado, string $c
  */
 function d26_aviso_registro_reescrever(string $priv, callable $sai, ?string $acrescentar = null): void
 {
-    $arquivo = $priv . '/' . D26_DESCADASTROS_REGISTRO;
+    d26_log_reescrever($priv, D26_DESCADASTROS_REGISTRO, static function (?array $d, string $linha) use ($sai): ?string {
+        return $sai($d) ? null : $linha;
+    }, $acrescentar);
+}
+
+/**
+ * Reescreve um registro de log do privado (descadastros ou avisos do admin) linha a linha, sob a trava do usuarios.json
+ * (a mesma que as gravações do log usam), com temporário e rename. $fn recebe cada linha decodificada (array, ou null
+ * se não lê como JSON) e a linha crua, e devolve a linha a manter (talvez reescrita, no mesmo formato), ou null para
+ * apagá-la. Linha que não se altera fica byte a byte igual, e nada é gravado se nada mudou. Não é reentrante: quem
+ * chama não pode ter a trava do usuarios.json tomada.
+ *
+ * @param callable(array<string, mixed>|null, string): ?string $fn
+ */
+function d26_log_reescrever(string $priv, string $nome, callable $fn, ?string $acrescentar = null): void
+{
+    $arquivo = $priv . '/' . $nome;
     $trava = d26_travar(d26_contas_arquivo($priv));
     try {
         if (file_exists($arquivo) && !is_file($arquivo)) {
-            throw new D26Indisponivel('o registro de mudanças do aviso não é um arquivo comum');
+            throw new D26Indisponivel('o registro ' . $nome . ' não é um arquivo comum');
         }
         $texto = '';
         if (is_file($arquivo)) {
             $lido = @file_get_contents($arquivo);
             if ($lido === false) {
-                throw new D26Indisponivel('falha ao ler o registro de mudanças do aviso');
+                throw new D26Indisponivel('falha ao ler o registro ' . $nome);
             }
             $texto = $lido;
         }
@@ -234,11 +250,15 @@ function d26_aviso_registro_reescrever(string $priv, callable $sai, ?string $acr
         $mudou = false;
         foreach ($linhas as $linha) {
             $d = json_decode($linha, true, 512);
-            if ($sai(is_array($d) ? $d : null)) {
+            $nova = $fn(is_array($d) ? $d : null, $linha);
+            if ($nova === null) {
                 $mudou = true;
                 continue;
             }
-            $novas[] = $linha;
+            if ($nova !== $linha) {
+                $mudou = true;
+            }
+            $novas[] = $nova;
         }
         if ($acrescentar !== null) {
             $novas[] = $acrescentar;
@@ -277,6 +297,38 @@ function d26_aviso_registrar_exclusao(string $priv, array $conta): void
         static fn (?array $d): bool => $d !== null && ($d['codigo'] ?? null) === $codigo,
         $saida
     );
+}
+
+/**
+ * Log de avisos do admin (EMN-AUD) na exclusão de uma conta: apaga, sem marca de 7 dias, TODAS as linhas em que ela é o
+ * alvo (o código do uid). Conta sem uid no formato não tem código, e nada é apagado (não casa a linha da chave geral).
+ *
+ * @param array<string, mixed> $conta
+ */
+function d26_avisos_admin_excluida(string $priv, array $conta): void
+{
+    $codigo = d26_aviso_codigo_uid($conta['uid'] ?? null);
+    if ($codigo === null) {
+        return;
+    }
+    d26_log_reescrever($priv, D26_AVISOS_ADMIN_REGISTRO, static fn (?array $d, string $linha): ?string
+        => ($d !== null && ($d['alvo'] ?? null) === $codigo) ? null : $linha);
+}
+
+/**
+ * Rotina ÚNICA dos dois caminhos de exclusão (contas.php, d26_contas_mutar e d26_admin_agir): o registro de descadastros
+ * (I-2, I-4) e o log de avisos do admin (EMN-AUD). Chamada DEPOIS da gravação do usuarios.json e fora da trava dele.
+ * Se o primeiro falhar, o segundo roda mesmo assim, e a falha do primeiro sobe depois.
+ *
+ * @param array<string, mixed> $conta
+ */
+function d26_aviso_excluir_conta(string $priv, array $conta): void
+{
+    try {
+        d26_aviso_registrar_exclusao($priv, $conta);
+    } finally {
+        d26_avisos_admin_excluida($priv, $conta);
+    }
 }
 
 /**

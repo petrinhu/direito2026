@@ -604,7 +604,7 @@ function d26_contas_mutar(string $priv, string $login, callable $fn): string
         false
     );
     if ($excluida !== null) {
-        d26_aviso_registrar_exclusao($priv, $excluida);
+        d26_aviso_excluir_conta($priv, $excluida);
     }
     return $r;
 }
@@ -1016,7 +1016,7 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
     );
     if ($resultado === 'ok') {
         foreach ($excluidas as $ex) { // N-6: depois da gravação do usuarios.json
-            d26_aviso_registrar_exclusao($priv, $ex);
+            d26_aviso_excluir_conta($priv, $ex);
         }
     }
     return $resultado;

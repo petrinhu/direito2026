@@ -72,12 +72,15 @@ teste('privacidade: arquivo do titular malformado cai no genérico (não derruba
     contem('Quem cuida dos seus dados é a pessoa que criou e administra o site', $r->corpo, 'frase genérica com arquivo malformado');
 });
 
-teste('privacidade: marcadores do D10 ficam visíveis até o líder informar', function (): void {
+teste('privacidade: D10 com texto genérico (líder, 01/12): sem marcadores, e o registro de acessos cita o link de descadastro', function (): void {
     $a = Ambiente::novo();
     pv_gravar_app($a, 'Nome de Teste', 'contato@drpetrus.top');
     $r = $a->cliente()->get(PV_ALVO, PORTAO_NAVEGACAO);
-    contem('{PAÍS}', $r->corpo, 'marcador do país dos servidores');
-    contem('{PRAZO DO REGISTRO DE ACESSOS}', $r->corpo, 'marcador do prazo do registro de acessos');
+    verdadeiro(!str_contains($r->corpo, '{PAÍS}'), 'o marcador do país sai do texto');
+    verdadeiro(!str_contains($r->corpo, '{PRAZO DO REGISTRO DE ACESSOS}'), 'o marcador do prazo do registro de acessos sai do texto');
+    contem('Os servidores são da empresa de hospedagem, que podem ficar fora do Brasil.', $r->corpo, 'texto genérico do país');
+    contem('o registro de acessos da hospedagem segue o prazo dela.', $r->corpo, 'texto genérico do prazo');
+    contem('Esse registro pode guardar o endereço do link de descadastro quando alguém clica nele.', $r->corpo, 'registro de acessos e link de descadastro');
     verdadeiro(!str_contains($r->corpo, '{PRAZO DAS CÓPIAS}'), 'o prazo das cópias (7 dias, D9) já está fechado');
     contem('Cada cópia é descartada em 7 dias.', $r->corpo, 'prazo das cópias ratificado');
 });

@@ -9,8 +9,8 @@ if (!defined('D26_API')) {
 /**
  * Texto da página pública de privacidade (EMN-F8), gerado de /var/tmp/em-b/f0/aviso-privacidade.md, parte
  * "Texto a publicar", com as três mudanças da ordem do main (01/12). Marcadores em chaves são preenchidos em
- * tempo de requisição por d26_privacidade_pagina: {NOME}, {CONTATO}, {DATA}. {PAÍS} e {PRAZO DO REGISTRO DE
- * ACESSOS} ficam visíveis até o líder informar (D10).
+ * tempo de requisição por d26_privacidade_pagina: {NOME}, {CONTATO}, {DATA}. O país e o prazo do registro de
+ * acessos (D10) estão em texto genérico, ratificado pelo líder em 01/12.
  */
 
 return <<<'HTML'
@@ -51,7 +51,7 @@ return <<<'HTML'
 <p>A saída vale na hora, até para um envio que já começou. Cada aviso vai só para você, em texto simples, sem imagem e sem rastrear se você abriu ou clicou. Quem administra aprova cada envio antes de ele sair.</p>
 <h2>Com quem os dados são compartilhados</h2>
 <ul>
-<li><strong>Hostinger</strong>, a hospedagem do site: guarda os arquivos e os dados e envia os e-mails, seguindo as instruções de quem administra. Os servidores ficam em {PAÍS}. Como a maioria das hospedagens, ela também registra os acessos ao servidor (endereço IP, página pedida, data e navegador) e guarda esse registro por {PRAZO DO REGISTRO DE ACESSOS}. Quem administra pode baixar esse registro pelo painel da hospedagem e só o usa para conferir a segurança do site.</li>
+<li><strong>Hostinger</strong>, a hospedagem do site: guarda os arquivos e os dados e envia os e-mails, seguindo as instruções de quem administra. Os servidores são da empresa de hospedagem, que podem ficar fora do Brasil. Como a maioria das hospedagens, ela também registra os acessos ao servidor (endereço IP, página pedida, data e navegador), e o registro de acessos da hospedagem segue o prazo dela. Esse registro pode guardar o endereço do link de descadastro quando alguém clica nele. Quem administra pode baixar esse registro pelo painel da hospedagem e só o usa para conferir a segurança do site.</li>
 <li><strong>Rádio:</strong> se você ligar o rádio e confirmar, o seu navegador se conecta direto à emissora, que recebe o seu endereço IP. O site não manda nada a ela.</li>
 <li>Mais ninguém. O site não usa estatística de visitas, anúncio nem rastreamento.</li>
 </ul>

@@ -29,7 +29,8 @@ import {
  * da conta no painel de administração.
  *
  * Dois contextos do navegador. O admin sintético está no painel; o segundo contexto é a pessoa que recebe o
- * link. As contas são sintéticas e criadas pelo próprio teste (T25), com e-mail `@example.com`.
+ * link. As contas são sintéticas e criadas pelo próprio teste (T25), com e-mail `@teste.drpetrus.top` (domínio
+ * de teste que recebe). Só o teste do domínio reservado usa `@example.com`, e esse não pode sair.
  *
  * O servidor manda e-mail de verdade pelo cliente SMTP, mas aqui o destino é o SMTP falso (apoio/smtpRepasse.ts,
  * em 127.0.0.1): nenhuma mensagem sai da máquina. O link que a pessoa abre é lido do e-mail capturado, e o do
@@ -63,8 +64,8 @@ const TEXTO_VALIDADE =
 const TITULO_CRIAR = `Link de primeiro acesso de ${LOGIN_CONVIDADO}:`;
 
 /** E-mail do convidado como o admin o digita (com maiúsculas) e como o servidor o grava e o usa (minúsculas). */
-const EMAIL_DIGITADO = 'Convidado-Sintetico@Example.COM';
-const EMAIL_CONVIDADO = `${LOGIN_CONVIDADO}@example.com`;
+const EMAIL_DIGITADO = 'Convidado-Sintetico@Teste.DrPetrus.Top';
+const EMAIL_CONVIDADO = `${LOGIN_CONVIDADO}@teste.drpetrus.top`;
 const FRASE_ENVIADO = `O link também foi para ${EMAIL_CONVIDADO}.`;
 const FRASE_FALHA = 'O e-mail não saiu. Copie o link e envie por outro canal.';
 const E_MAIL_INVALIDO = 'E-mail inválido.';
@@ -90,7 +91,7 @@ const e1Corpo = (login: string): string =>
     '',
     'Se você não esperava esta mensagem, pode ignorá-la.',
     '',
-    'Seu e-mail fica guardado só para enviar links de acesso como este e é apagado quando a conta é excluída. Não responda a este e-mail. Se você responder, a mensagem chega a quem administra o site e é tratada só para atender ao seu pedido.'
+    'Seu e-mail fica guardado para enviar links de acesso como este e avisos de novidades do site, e é apagado quando a conta é excluída. Se não quiser esses avisos, use o link para parar de receber que vem em cada um. Não responda a este e-mail. Se você responder, a mensagem chega a quem administra o site e é tratada só para atender ao seu pedido.'
   ].join('\n');
 const E2_ASSUNTO = 'Link para criar uma senha nova';
 const e2Corpo = (login: string): string =>
@@ -170,7 +171,7 @@ async function violacoesDoAxe(page: Page, escopo?: string): Promise<unknown[]> {
 async function criarContaPelaApi(
   page: Page,
   usuario: string = LOGIN_CONVIDADO,
-  email: string = `${usuario}@example.com`
+  email: string = `${usuario}@teste.drpetrus.top`
 ): Promise<{ status: number; caminho: string }> {
   return page.evaluate(
     async ({ usuario, email }) => {
@@ -997,7 +998,10 @@ const LOGIN_EMAIL_CURTO = 'curto-sintetico';
 const LOGIN_EMAIL_LONGO = 'longo-sintetico';
 const LOGIN_DE_32_LETRAS = 'x'.repeat(32);
 const EMAIL_DO_LOGIN_DE_32_LETRAS = 'curto-login-032@example.com';
-const EMAIL_LONGO = `${'a'.repeat(60)}@example.com`;
+/** 27 caracteres exatos: `curto-01` (8) + `@teste.drpetrus.top` (19). Domínio de teste que recebe e-mail. */
+const EMAIL_CURTO = 'curto-01@teste.drpetrus.top';
+/** 72 caracteres exatos: 53 `a` + `@teste.drpetrus.top` (19). */
+const EMAIL_LONGO = `${'a'.repeat(53)}@teste.drpetrus.top`;
 const LARGURAS_DO_PAINEL = [
   { largura: 360, altura: 740 },
   { largura: 1280, altura: 800 },
@@ -1163,7 +1167,7 @@ async function medidasDoPainel(page: Page, logins: readonly string[]): Promise<M
 const VARIANTES_DO_PAINEL = [
   {
     nome: 'e-mail de 27 e de 72 caracteres',
-    contasPelaApi: [{ login: LOGIN_EMAIL_CURTO, email: `${LOGIN_EMAIL_CURTO}@example.com` }],
+    contasPelaApi: [{ login: LOGIN_EMAIL_CURTO, email: EMAIL_CURTO }],
     contaPeloFormulario: { login: LOGIN_EMAIL_LONGO, email: EMAIL_LONGO },
     capturas: true,
     larguras: LARGURAS_DO_PAINEL,
@@ -1197,9 +1201,7 @@ for (const variante of VARIANTES_DO_PAINEL) {
         test.setTimeout(120_000);
         expect(EMAIL_LONGO.length, 'o endereço de teste tem 72 caracteres').toBe(72);
         expect(LOGIN_DE_32_LETRAS.length, 'o login de teste tem 32 letras').toBe(32);
-        expect(`${LOGIN_EMAIL_CURTO}@example.com`.length, 'o e-mail curto tem 27 caracteres').toBe(
-          27
-        );
+        expect(EMAIL_CURTO.length, 'o e-mail curto tem 27 caracteres').toBe(27);
         if (ampliada) {
           await page.addInitScript(
             (chave) => localStorage.setItem(chave, 'true'),
@@ -1337,6 +1339,22 @@ for (const variante of VARIANTES_DO_PAINEL) {
     }
   }
 }
+
+test('convite: e-mail de domínio reservado (@example.com) não sai: o painel diz "Endereço de teste (domínio reservado)" e o SMTP falso não recebe nada', async ({
+  page
+}) => {
+  // arrange: o admin está no painel e nenhuma conversa com o SMTP falso foi aberta até aqui
+  const capturas = marcarCapturas();
+  await entrarNoApp(page, CONTA_ADMIN, '/usuarios');
+
+  // act: o admin cria a conta com domínio reservado
+  await criarPeloFormulario(page, 'reservado-sintetico', 'reservado-sintetico@example.com');
+
+  // assert: o painel explica o motivo e o SMTP falso não foi procurado
+  await expect(page.getByText('Endereço de teste (domínio reservado)')).toBeVisible();
+  expect(conversasDesde(capturas), 'nenhuma conversa com o SMTP falso').toBe(0);
+  expect(semEmailCompleto(capturas), 'nenhuma mensagem completa chegou ao SMTP falso').toBe(true);
+});
 
 /** Senha nova do "Esqueci a senha": 15 caracteres ou mais, sintética. */
 const SENHA_DO_ESQUECI = 'senha-nova-do-esqueci-321';
@@ -1762,7 +1780,7 @@ async function adminLogado(browser: Browser): Promise<{ contexto: BrowserContext
 
 /** Cria a conta pela API do admin e devolve o caminho do convite como o painel o recebe (sem a origem). */
 async function criarConviteParaCaso(admin: Page, usuario: string): Promise<string> {
-  const resposta = await criarContaPelaApi(admin, usuario, `${usuario}@example.com`);
+  const resposta = await criarContaPelaApi(admin, usuario, `${usuario}@teste.drpetrus.top`);
   expect(resposta.status, `criar ${usuario} pela API`).toBe(200);
   return resposta.caminho;
 }

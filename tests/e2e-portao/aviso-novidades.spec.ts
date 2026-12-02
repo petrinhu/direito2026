@@ -15,6 +15,17 @@ for (const largura of LARGURAS) {
     await entrarNoApp(page, CONTA_COMUM);
     const caixa = page.getByRole('checkbox', { name: 'Receber as novidades do site por e-mail' });
     await expect(caixa).toBeChecked();
+    // D1 (commit 4e2c0d9): a pergunta não rouba o foco nem rola a página ao montar.
+    await expect(caixa).not.toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    // Alcançável pelo teclado a partir do início, em número finito de Tab.
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    let alcancou = false;
+    for (let passo = 0; passo < 40 && !alcancou; passo++) {
+      await page.keyboard.press('Tab');
+      alcancou = await caixa.evaluate((el) => el === document.activeElement);
+    }
+    expect(alcancou).toBe(true);
     await expect(caixa).toBeFocused();
     const rotulo = await page.getByText('Receber as novidades do site por e-mail').boundingBox();
     expect(rotulo?.height ?? 0).toBeGreaterThanOrEqual(44);

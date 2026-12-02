@@ -172,3 +172,14 @@ teste('privacidade: [I-4] cita o registro de descadastros: o que guarda, sem e-m
 teste('privacidade: [I-4] na exclusão, as anotações da conta saem e fica só a marca de conta excluída, por 7 dias', function (): void {
     contem('Quando a conta é excluída, as anotações dela são apagadas, e fica só uma marca de conta excluída, com o código e a data. Essa marca serve para a conta excluída não voltar com uma cópia de segurança e fica 7 dias, o mesmo prazo das cópias de segurança.</p>', pv_pagina_teste(), 'I-4: a exclusão apaga as anotações e a marca fica 7 dias');
 });
+
+teste('privacidade: [menor 1] as medidas de segurança aparecem sem os números dos limites', function (): void {
+    $corpo = pv_pagina_teste();
+    contem('<li>A sessão, que é o login aberto, tem um prazo máximo e cai quando fica parada por um tempo.</li>', $corpo, 'menor 1: sessão sem 12 h e sem 2 h');
+    contem('<li>O aparelho confiável vale 30 dias, com um número máximo de aparelhos por conta.', $corpo, 'menor 1: aparelho confiável sem o número de aparelhos');
+    contem('Quando alguém erra a senha de uma conta muitas vezes em pouco tempo, o registro anota o usuário dessa conta.', $corpo, 'menor 1: registro de erros sem 10 erros em 15 minutos');
+    contem('o da sessão (até você sair, fechar o navegador ou a sessão cair)', $corpo, 'menor 1: cookie da sessão sem as 12 horas');
+    foreach (['12 horas', ' 2 horas', '5 aparelhos', '10 vezes', '15 minutos'] as $numero) {
+        naoContem($numero, $corpo, 'menor 1: número de limite de segurança fora do aviso');
+    }
+});

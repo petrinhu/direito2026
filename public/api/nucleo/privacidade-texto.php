@@ -13,7 +13,8 @@ if (!defined('D26_API')) {
  * acessos (D10) estão em texto genérico, ratificado pelo líder em 01/12.
  * EMN-TEXTO-PRIV2 (01/12): itens 1, 7, 9, 10, 11, 12 e 14 da revisão de privacidade, ratificados pelo líder em 02/12.
  * EMN-PRIV3 (02/12, decisões do líder): o registro de descadastros e a marca de conta excluída (I-4), conferidos no
- * código de novidades.php (a marca sai na faxina, depois de 7 dias).
+ * código de novidades.php (a marca sai na faxina, depois de 7 dias). As medidas de segurança vão sem os números dos
+ * limites (sessão, ociosidade, número de aparelhos, erros de senha); os prazos de guarda dos dados ficam.
  * A frase do controlador mantém o trecho "é {NOME}, que criou e administra o site," igual, byte a byte, porque é
  * esse trecho que d26_privacidade_pagina troca pelo nome ou pela forma genérica; sem ele, a página mostraria o
  * marcador cru.
@@ -37,12 +38,12 @@ return <<<'HTML'
 <p><strong>O que quem administra vê no painel.</strong> Seu usuário, seu e-mail, a data de criação, o último login, se a conta está ativa, se o convite já foi usado, se o último e-mail para você falhou, se há uma sessão sua aberta agora, quantos aparelhos confiáveis você tem, quantas vezes a conta foi usada em dois aparelhos ao mesmo tempo, se ela está bloqueada, se você recebe os avisos de novidades e quando e por qual caminho você saiu ou voltou aos avisos. O painel não mostra a sua senha nem o que você estuda.</p>
 <p><strong>Segurança do login.</strong></p>
 <ul>
-<li>A sessão, que é o login aberto, vale no máximo 12 horas e cai depois de 2 horas sem uso.</li>
-<li>O aparelho confiável vale 30 dias, até 5 aparelhos por conta. Ele evita que você tenha de esperar para entrar quando alguém erra a sua senha de outro lugar.</li>
+<li>A sessão, que é o login aberto, tem um prazo máximo e cai quando fica parada por um tempo.</li>
+<li>O aparelho confiável vale 30 dias, com um número máximo de aparelhos por conta. Ele evita que você tenha de esperar para entrar quando alguém erra a sua senha de outro lugar.</li>
 <li>As tentativas de login e os pedidos de "Esqueci a senha" saem em cerca de 24 horas. Enquanto isso, o seu endereço IP e o usuário digitado ficam guardados transformados em código. A senha digitada nunca é guardada.</li>
 <li>Se a conta for usada em dois aparelhos ao mesmo tempo, o site conta isso e avisa quem administra por e-mail, com o seu usuário e a hora. Esse e-mail fica na caixa de quem administra. Na 2ª vez, o site bloqueia a conta.</li>
 </ul>
-<p><strong>Registro de erros do servidor.</strong> Data e descrição técnica de cada erro. Quando alguém erra a senha de uma conta 10 vezes em 15 minutos, o registro anota o usuário dessa conta. Cada linha sai em cerca de 90 dias.</p>
+<p><strong>Registro de erros do servidor.</strong> Data e descrição técnica de cada erro. Quando alguém erra a senha de uma conta muitas vezes em pouco tempo, o registro anota o usuário dessa conta. Cada linha sai em cerca de 90 dias.</p>
 <p><strong>Registro dos envios de novidades.</strong> Para cada envio, o site guarda quantas contas receberam o aviso. Por 7 dias depois de cada envio, guarda também um código de cada conta que já recebeu, para não mandar o mesmo aviso duas vezes. O código é feito a partir do número interno da conta, nunca do e-mail nem do usuário.</p>
 <p><strong>Registro de descadastros.</strong> Cada vez que você escolhe receber ou não os avisos de novidades, o site anota um código da sua conta, a data, por qual caminho e qual foi a escolha. O código é feito a partir do número interno da conta, nunca do e-mail nem do usuário, e o registro não guarda o seu e-mail. Ele serve para que a sua saída continue valendo mesmo que o site precise voltar a uma cópia de segurança. Essas anotações ficam enquanto a conta existir. Quando a conta é excluída, as anotações dela são apagadas, e fica só uma marca de conta excluída, com o código e a data. Essa marca serve para a conta excluída não voltar com uma cópia de segurança e fica 7 dias, o mesmo prazo das cópias de segurança.</p>
 <p><strong>Cópias de segurança.</strong> Antes de algumas atualizações, quem administra faz uma cópia do site e dos dados acima. A cópia fica no servidor da hospedagem e, cifrada, no computador de quem administra. Cada cópia é descartada em 7 dias. Por isso, o e-mail de uma conta excluída ainda pode existir numa cópia até esse prazo.</p>
@@ -65,7 +66,7 @@ return <<<'HTML'
 <li>Mais ninguém. O site não usa estatística de visitas, anúncio nem rastreamento.</li>
 </ul>
 <h2>Cookies</h2>
-<p>O site usa quatro cookies, todos necessários para o login e a segurança: o da sessão (até você sair ou fechar o navegador, e no máximo 12 horas), o que protege o formulário de entrada (até você fechar o navegador), o do aparelho confiável (30 dias) e o que explica, na tela de entrada, por que a sua sessão caiu (10 minutos). Nenhum é de estatística ou de propaganda, por isso o site não pede aceite de cookies.</p>
+<p>O site usa quatro cookies, todos necessários para o login e a segurança: o da sessão (até você sair, fechar o navegador ou a sessão cair), o que protege o formulário de entrada (até você fechar o navegador), o do aparelho confiável (30 dias) e o que explica, na tela de entrada, por que a sua sessão caiu (10 minutos). Nenhum é de estatística ou de propaganda, por isso o site não pede aceite de cookies.</p>
 <h2>Bloqueio automático</h2>
 <p>O bloqueio por uso em dois aparelhos ao mesmo tempo é decidido pelo próprio site. Você pode pedir que uma pessoa revise a decisão: quem administra confere e pode desbloquear (LGPD, art. 20).</p>
 <h2>Seus direitos</h2>

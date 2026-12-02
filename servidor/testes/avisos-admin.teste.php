@@ -261,3 +261,47 @@ teste('EMN-AUD [R2]: a exclusão recusada (último admin) não mexe no log de av
     igual($antes, (string) file_get_contents($priv . '/avisos-admin.jsonl'), 'o log ficou como estava');
     apagarArvore($dir);
 });
+
+/** Linha do log de avisos do admin, no formato de d26_avisos_admin_registrar (chaves e ordem iguais). */
+function avisosLinha(string $quem, string $quando, string $acao, ?string $alvo, bool $ligado): string
+{
+    return json_encode(['quem' => $quem, 'quando' => $quando, 'acao' => $acao, 'alvo' => $alvo, 'ligado' => $ligado], JSON_THROW_ON_ERROR) . "\n";
+}
+
+teste('EMN-AUD [R3]: a faxina do login tira a linha da chave geral com mais de 90 dias, e só ela (90 exatos ficam, linha ilegível fica)', function (): void {
+    $a = avisosAmbiente('conta');
+    $agora = time();
+    $dia = 86400;
+    $texto = avisosLinha('velho91', gmdate('c', $agora - 91 * $dia), 'avisos-geral', null, true)
+        . avisosLinha('limite90', gmdate('c', $agora - 90 * $dia), 'avisos-geral', null, true)
+        . avisosLinha('novo89', gmdate('c', $agora - 89 * $dia), 'avisos-geral', null, false)
+        . avisosLinha('antigo400', gmdate('c', $agora - 400 * $dia), 'avisos-ligar', d26_aviso_codigo_uid(str_repeat('a', 32)), true)
+        . "linha quebrada\n";
+    file_put_contents($a->priv . '/avisos-admin.jsonl', $texto);
+    d26_novidades_faxina_login($a->priv, $agora);
+    $depois = (string) file_get_contents($a->priv . '/avisos-admin.jsonl');
+    naoContem('velho91', $depois, 'a chave geral de 91 dias saiu');
+    contem('limite90', $depois, 'a chave geral de 90 dias exatos fica');
+    contem('novo89', $depois, 'a chave geral de 89 dias fica');
+    contem('antigo400', $depois, 'a linha de conta, sem prazo fixo, fica com 400 dias');
+    contem('linha quebrada', $depois, 'linha ilegível fica');
+    $a->parar();
+});
+
+teste('EMN-AUD [R3]: o envio (--enviar) faz a mesma faxina da chave geral com mais de 90 dias', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $agora = 1_800_000_000;
+    file_put_contents($priv . '/avisos-admin.jsonl',
+        avisosLinha('velho91', gmdate('c', $agora - 91 * 86400), 'avisos-geral', null, true)
+        . avisosLinha('novo89', gmdate('c', $agora - 89 * 86400), 'avisos-geral', null, true));
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    $depois = (string) file_get_contents($priv . '/avisos-admin.jsonl');
+    naoContem('velho91', $depois, 'o envio tirou a chave geral de 91 dias');
+    contem('novo89', $depois, 'o envio manteve a de 89 dias');
+    apagarArvore(dirname($priv));
+});

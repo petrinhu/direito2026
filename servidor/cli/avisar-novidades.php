@@ -312,6 +312,7 @@ function d26_avisar_enviar(array $o): array
         d26_novidades_faxina($dirEnvios, $o['agora']);
     }
     d26_novidades_faxina_excluidas($o['priv'], $o['agora']); // I-4: a exclusão antiga sai no envio, com ou sem pasta de envios
+    d26_avisos_admin_faxina($o['priv'], $o['agora']); // EMN-AUD R3: a chave geral de mais de 90 dias sai no envio
     $p = d26_avisar_preparar($o);
     $res = ['enviados' => 0, 'ja' => 0, 'falhas' => 0, 'parou' => null, 'hash' => $p['hash']];
     if ($p['corpo'] === null) {

@@ -503,6 +503,29 @@ function d26_novidades_podar(array $registros, int $agora): array
 }
 
 /**
+ * Prazo das linhas da chave geral no log de avisos do admin (EMN-AUD, R3). Só essas linhas (sem alvo) têm prazo fixo;
+ * as das contas saem pelas regras de exclusão (R1 e R2), não por tempo.
+ */
+const D26_AVISOS_GERAL_PRAZO_S = 90 * 86400;
+
+/**
+ * EMN-AUD R3: faxina do log de avisos do admin. Apaga só as linhas da chave geral (acao avisos-geral, sem alvo) com
+ * "quando" mais antigo que o prazo (estritamente: 90 dias exatos ficam). Linha ilegível e linha de conta ficam.
+ * Roda no login do admin e no --enviar, pela mesma rotina de reescrita sob a trava do usuarios.json.
+ */
+function d26_avisos_admin_faxina(string $priv, int $agora): void
+{
+    $limite = $agora - D26_AVISOS_GERAL_PRAZO_S;
+    d26_log_reescrever($priv, D26_AVISOS_ADMIN_REGISTRO, static function (?array $d, string $linha) use ($limite): ?string {
+        if ($d === null || ($d['acao'] ?? null) !== 'avisos-geral' || ($d['alvo'] ?? null) !== null) {
+            return $linha;
+        }
+        $t = strtotime((string) ($d['quando'] ?? ''));
+        return ($t !== false && $t < $limite) ? null : $linha;
+    });
+}
+
+/**
  * SEG2 (8c): faxina dos registros com fim há mais de 7 dias, também no login do admin (sem o CLI). Best effort:
  * qualquer falha vai para erros.log e não derruba o login.
  */
@@ -521,6 +544,11 @@ function d26_novidades_faxina_login(string $priv, int $agora): void
         d26_novidades_faxina_excluidas($priv, $agora);
     } catch (Throwable $e) {
         d26_log_erro_em($priv, 'novidades', 'faxina-excluidas-login-' . $e::class);
+    }
+    try {
+        d26_avisos_admin_faxina($priv, $agora); // EMN-AUD R3: a chave geral de mais de 90 dias
+    } catch (Throwable $e) {
+        d26_log_erro_em($priv, 'novidades', 'faxina-avisos-login-' . $e::class);
     }
 }
 

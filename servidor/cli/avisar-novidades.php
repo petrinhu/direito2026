@@ -53,7 +53,7 @@ function d26_avisar_triagem(array $contas, bool $somenteAdmin): array
         if ($somenteAdmin && ($c['admin'] ?? false) !== true) {
             continue;
         }
-        if (($c['ativo'] ?? true) !== true) {
+        if (($c['ativo'] ?? null) !== true) {
             $excluidos['inativo']++;
             continue;
         }
@@ -115,10 +115,19 @@ function d26_avisar_corpo(array $historico, string $versaoNoAr, ?string $ultimo)
     return ['versao' => $versaoNoAr, 'assunto' => D26_AVISAR_ASSUNTO, 'itens' => $itens];
 }
 
-/** Hash que o líder confirma: versão, assunto e corpo. Não entra endereço nem a lista de destinatários. */
-function d26_avisar_hash(string $versao, string $assunto, array $itens): string
+/**
+ * Hash que o líder confirma: versão, assunto, corpo, primeiroEnvio e a lista ORDENADA dos códigos (derivados do uid)
+ * dos destinatários. Mudar a preferência de um aluno muda o conjunto e invalida o hash. Nunca entra e-mail.
+ *
+ * @param list<string> $codigos
+ */
+function d26_avisar_hash(string $versao, string $assunto, array $itens, array $codigos, bool $primeiroEnvio): string
 {
-    return hash('sha256', json_encode(['v' => $versao, 'a' => $assunto, 'i' => $itens], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    sort($codigos, SORT_STRING);
+    return hash('sha256', json_encode(
+        ['v' => $versao, 'a' => $assunto, 'i' => $itens, 'p' => $primeiroEnvio, 'c' => $codigos],
+        JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE
+    ));
 }
 
 /** Versão do último envio concluído, ou null (1º envio). Corrompido lança, nunca vira 1º envio por engano. */
@@ -136,10 +145,14 @@ function d26_avisar_ultimo(string $dir): ?string
 function d26_avisar_preparar(array $o): array
 {
     $dir = $o['priv'] . '/' . D26_AVISAR_DIRETORIO;
+    if (is_dir($dir)) {
+        d26_avisar_faxina($dir, $o['agora']); // D7: registro com fim há mais de 7 dias sai, só dentro de envios-novidades
+    }
     $ultimo = d26_avisar_ultimo($dir);
     $corpo = d26_avisar_corpo($o['historico'], $o['versaoNoAr'], $ultimo);
     $triagem = d26_avisar_triagem($o['contas'], $o['somenteAdmin']);
-    $hash = $corpo === null ? '' : d26_avisar_hash($corpo['versao'], $corpo['assunto'], $corpo['itens']);
+    $codigos = array_map(static fn (array $a): string => d26_avisar_codigo($a['uid']), $triagem['alvos']);
+    $hash = $corpo === null ? '' : d26_avisar_hash($corpo['versao'], $corpo['assunto'], $corpo['itens'], $codigos, $ultimo === null);
     $registro = $o['somenteAdmin'] ? ['codigos' => [], 'fim' => null] : d26_avisar_registro_ler($dir, $hash);
     return ['dir' => $dir, 'ultimo' => $ultimo, 'corpo' => $corpo, 'triagem' => $triagem, 'hash' => $hash, 'registro' => $registro];
 }
@@ -235,7 +248,7 @@ function d26_avisar_reservar_subteto(string $priv, int $agora): bool
 function d26_avisar_enviar(array $o): array
 {
     $p = d26_avisar_preparar($o);
-    $res = ['enviados' => 0, 'ja' => 0, 'parou' => null, 'hash' => $p['hash']];
+    $res = ['enviados' => 0, 'ja' => 0, 'falhas' => 0, 'parou' => null, 'hash' => $p['hash']];
     if ($p['corpo'] === null) {
         $res['parou'] = 'nada';
         return $res;
@@ -249,6 +262,10 @@ function d26_avisar_enviar(array $o): array
         return $res;
     }
     $somente = $o['somenteAdmin'];
+    if (!$somente && d26_avisar_envio_aberto($p['dir'], $p['hash'])) {
+        $res['parou'] = 'outro-envio-aberto';
+        return $res;
+    }
     $registro = $p['registro'];
     $vistos = array_flip($registro['codigos']);
     $lote = 0;
@@ -286,6 +303,12 @@ function d26_avisar_enviar(array $o): array
             ($o['enviar'])($msg);
         } catch (Throwable $e) {
             d26_log_erro_em($o['priv'], 'novidades', 'envio-' . $e::class);
+            if (!$somente) {
+                // Falha não conta como enviado: o código sai do registro e o aluno recebe na retomada.
+                $registro['codigos'] = array_values(array_filter($registro['codigos'], static fn (string $c): bool => $c !== $codigo));
+                d26_avisar_registro_gravar($p['dir'], $p['hash'], $registro);
+            }
+            $res['falhas']++;
             $res['parou'] = 'falha';
             break;
         }
@@ -311,6 +334,49 @@ function d26_avisar_ultimo_gravar(string $dir, string $versao, string $hash): vo
         d26_escrever_atomico($dir . '/' . D26_AVISAR_ULTIMO, json_encode(['versao' => $versao, 'hash' => $hash], JSON_THROW_ON_ERROR));
     } finally {
         umask($antiga);
+    }
+}
+
+/** Há registro em curso (fim null) de OUTRO hash, falha fechada se não der para ler. Nunca mostra endereço. */
+function d26_avisar_envio_aberto(string $dir, string $hashAtual): bool
+{
+    foreach (glob($dir . '/*.json') ?: [] as $arq) {
+        $nome = basename($arq, '.json');
+        if ($nome === basename(D26_AVISAR_ULTIMO, '.json') || $nome === $hashAtual) {
+            continue;
+        }
+        try {
+            $registro = d26_avisar_registro_ler($dir, $nome);
+        } catch (D26Indisponivel) {
+            return true;
+        }
+        if (($registro['fim'] ?? null) === null) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Apaga, só dentro de $dir, os registros que a poda não mantém (fim há mais de 7 dias). Corrompido fica. */
+function d26_avisar_faxina(string $dir, int $agora): void
+{
+    $registros = [];
+    foreach (glob($dir . '/*.json') ?: [] as $arq) {
+        $nome = basename($arq, '.json');
+        if ($nome === basename(D26_AVISAR_ULTIMO, '.json')) {
+            continue;
+        }
+        try {
+            $registros[$nome] = d26_avisar_registro_ler($dir, $nome);
+        } catch (D26Indisponivel) {
+            continue;
+        }
+    }
+    foreach (array_keys(array_diff_key($registros, d26_avisar_podar($registros, $agora))) as $nome) {
+        $arq = $dir . '/' . $nome . '.json';
+        if (is_file($arq) && realpath(dirname($arq)) === realpath($dir)) {
+            unlink($arq);
+        }
     }
 }
 
@@ -401,7 +467,7 @@ function d26_avisar_principal(array $argv): int
     }
     $o['montadora'] = $montadora;
     $r = d26_avisar_enviar($o);
-    echo "enviados: {$r['enviados']}\nja enviados: {$r['ja']}\nhash: {$r['hash']}\n";
+    echo "enviados: {$r['enviados']}\nja enviados: {$r['ja']}\nfalhas: {$r['falhas']}\nhash: {$r['hash']}\n";
     if ($r['parou'] === null) {
         return 0;
     }

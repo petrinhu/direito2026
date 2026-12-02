@@ -13,7 +13,7 @@ function avisarConta(int $n, array $extra = []): array
     return array_merge([
         'usuario' => 'aluno' . $n,
         'uid' => sprintf('%032x', $n),
-        'email' => 'aluno' . $n . '@dominio-de-teste.com',
+        'email' => 'aluno' . $n . '@dominio-de-teste.teste.drpetrus.top',
         'admin' => false,
         'ativo' => true,
         'ultimoLogin' => '2026-11-30T10:00:00+00:00',
@@ -135,7 +135,7 @@ teste('avisar-novidades: simular não envia, mostra assunto, corpo, contagens e 
     $texto = d26_avisar_texto_simular($resumo);
     contem('Novo: prova de direito civil', $texto, 'corpo');
     contem($resumo['hash'], $texto, 'hash na saída');
-    naoContem('aluno1@dominio-de-teste.com', $texto, 'sem endereço');
+    naoContem('aluno1@dominio-de-teste.teste.drpetrus.top', $texto, 'sem endereço');
     naoContem('aluno2@example.com', $texto, 'sem endereço reservado');
 }, false);
 
@@ -176,7 +176,7 @@ teste('avisar-novidades: aluno desligado e domínio reservado não recebem, mesm
     $hash = d26_avisar_simular($base)['hash'];
     d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
     igual(1, count($enviados), 'só o aluno 1');
-    igual('aluno1@dominio-de-teste.com', $enviados[0]['destinatario'], 'destinatário certo');
+    igual('aluno1@dominio-de-teste.teste.drpetrus.top', $enviados[0]['destinatario'], 'destinatário certo');
 }, false);
 
 // ---- Lote, pausa e subtetos (relógio e pausa injetados) -----------------------------------------------
@@ -268,7 +268,7 @@ teste('avisar-novidades: falha no meio não repete o que saiu; o registro guarda
     foreach (glob($priv . '/envios-novidades/*.json') ?: [] as $arq) {
         $registro .= (string) file_get_contents($arq);
     }
-    naoContem('aluno1@dominio-de-teste.com', $registro, 'registro sem e-mail');
+    naoContem('aluno1@dominio-de-teste.teste.drpetrus.top', $registro, 'registro sem e-mail');
     contem(d26_avisar_codigo(sprintf('%032x', 1)), $registro, 'registro guarda o código');
 }, false);
 
@@ -426,7 +426,7 @@ teste('avisar-novidades [seg 2]: falha no 2º envio não grava o código dele; n
     $r2 = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
     igual(null, $r2['parou'], 'retoma e conclui');
     igual(
-        ['aluno1@dominio-de-teste.com', 'aluno2@dominio-de-teste.com', 'aluno3@dominio-de-teste.com'],
+        ['aluno1@dominio-de-teste.teste.drpetrus.top', 'aluno2@dominio-de-teste.teste.drpetrus.top', 'aluno3@dominio-de-teste.teste.drpetrus.top'],
         array_column($enviados, 'destinatario'),
         'o 2º recebe na retomada, sem repetir o 1º'
     );
@@ -460,7 +460,7 @@ teste('avisar-novidades [seg 3]: registro em curso da MESMA versão, com toque d
     $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
     igual('outro-envio-aberto', $r['parou'], 'recusa com mensagem própria');
     igual([], $enviados, 'zero envio');
-    naoContem('aluno1@dominio-de-teste.com', json_encode($r), 'sem endereço no resultado');
+    naoContem('aluno1@dominio-de-teste.teste.drpetrus.top', json_encode($r), 'sem endereço no resultado');
 }, false);
 
 teste('avisar-novidades [seg 3]: registro em curso da mesma versão com último toque há mais de 7 dias não recusa (a faxina o tira)', function (): void {
@@ -586,7 +586,7 @@ teste('avisar-novidades: --somente-admin com a montadora REAL entrega ao admin p
     $priv = $dir . '/privado';
     mkdir($priv, 0700, true);
     d26_garantir_estrutura($priv);
-    file_put_contents($priv . '/smtp.usuario', 'caixa-dona@dominio-de-teste.com');
+    file_put_contents($priv . '/smtp.usuario', 'caixa-dona@dominio-de-teste.teste.drpetrus.top');
     file_put_contents($priv . '/smtp.senha', 'SenhaSmtpSinteticaAvisar-1');
     chmod($priv . '/smtp.usuario', 0600);
     chmod($priv . '/smtp.senha', 0600);
@@ -594,7 +594,7 @@ teste('avisar-novidades: --somente-admin com a montadora REAL entrega ao admin p
     try {
         $enviados = [];
         $pausas = [];
-        $contas = [avisarConta(1), avisarConta(2, ['admin' => true, 'email' => 'admin@dominio-de-teste.com'])];
+        $contas = [avisarConta(1), avisarConta(2, ['admin' => true, 'email' => 'admin@dominio-de-teste.teste.drpetrus.top'])];
         // Link no formato exato da porta de descadastro (I4): a montadora real recusa qualquer outro.
         $sair = static fn (string $uid): string => D26_ORIGEM . '/api/novidades-parar.php?uid=' . $uid . '&token=' . $uid . '.' . str_repeat('a', 64);
         $base = avisarOpcoes($priv, $contas, $enviados, $pausas, [
@@ -611,11 +611,11 @@ teste('avisar-novidades: --somente-admin com a montadora REAL entrega ao admin p
         igual(1, $r['enviados'], 'só o admin');
         igual(null, $r['parou'], 'concluiu');
         $conversa = (string) @file_get_contents($falso['conversa']);
-        contem('RCPT TO:<admin@dominio-de-teste.com>', $conversa, 'destinatário é o admin');
+        contem('RCPT TO:<admin@dominio-de-teste.teste.drpetrus.top>', $conversa, 'destinatário é o admin');
         contem('List-Unsubscribe: <' . D26_ORIGEM . '/api/novidades-parar.php?uid=', $conversa, 'cabeçalho de descadastro');
         contem('Subject: ', $conversa, 'cabeçalho Subject no fio');
-        igual(D26_AVISAR_ASSUNTO, d26_correio_msg_novidades(['destinatario' => 'x@dominio-de-teste.com', 'itens' => ['Novo: x'], 'primeiroEnvio' => false, 'linkSair' => $sair(sprintf('%032x', 9)), 'linkAviso' => null])['assunto'], 'assunto da F3 é o do CLI');
-        naoContem('aluno1@dominio-de-teste.com', $conversa, 'aluno fora');
+        igual(D26_AVISAR_ASSUNTO, d26_correio_msg_novidades(['destinatario' => 'x@dominio-de-teste.teste.drpetrus.top', 'itens' => ['Novo: x'], 'primeiroEnvio' => false, 'linkSair' => $sair(sprintf('%032x', 9)), 'linkAviso' => null])['assunto'], 'assunto da F3 é o do CLI');
+        naoContem('aluno1@dominio-de-teste.teste.drpetrus.top', $conversa, 'aluno fora');
         verdadeiro(glob($priv . '/envios-novidades/*.json') === [], 'somente-admin sem registro');
         verdadeiro(!is_file($priv . '/envios-novidades/ultimo.json'), 'somente-admin sem ultimo.json');
     } finally {
@@ -710,7 +710,7 @@ teste('avisar-novidades [seg 11b]: aluno desligado no meio do lote não recebe o
         },
     ]));
     igual(1, count($enviados), 'o aluno 2 não recebe');
-    igual('aluno1@dominio-de-teste.com', $enviados[0]['destinatario'], 'só o aluno 1');
+    igual('aluno1@dominio-de-teste.teste.drpetrus.top', $enviados[0]['destinatario'], 'só o aluno 1');
 }, false);
 
 teste('avisar-novidades [seg 2a]: envio com a trava de outro processo ocupada recusa, sem enviar nada', function (): void {
@@ -747,7 +747,7 @@ teste('avisar-novidades [seg 2b]: registro relido sob a trava: o aluno que já c
         },
     ]));
     igual(1, count($enviados), 'só o aluno 1 sai');
-    igual('aluno1@dominio-de-teste.com', $enviados[0]['destinatario'], 'destinatário certo');
+    igual('aluno1@dominio-de-teste.teste.drpetrus.top', $enviados[0]['destinatario'], 'destinatário certo');
 }, false);
 
 teste('avisar-novidades [seg 8c]: login do admin faz a faxina dos registros com fim há mais de 7 dias, sem o CLI', function (): void {
@@ -849,7 +849,7 @@ teste('avisar-novidades [seg 7]: falha ambígua depois do DATA (etapa dados, sem
     igual('falha', $r1['parou'], 'o lote para na falha');
     $r2 = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
     igual(1, count($enviados), 'na retomada sai só o 2º');
-    igual('aluno2@dominio-de-teste.com', $enviados[0]['destinatario'], 'o 1º não é reenviado');
+    igual('aluno2@dominio-de-teste.teste.drpetrus.top', $enviados[0]['destinatario'], 'o 1º não é reenviado');
     igual(1, $r2['ja'], 'o 1º consta como já enviado');
 }, false);
 

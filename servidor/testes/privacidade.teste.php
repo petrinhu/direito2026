@@ -169,8 +169,8 @@ teste('privacidade: [I-4] cita o registro de descadastros: o que guarda, sem e-m
     verdadeiro(is_int($guarda) && is_int($registro) && is_int($base) && $guarda < $registro && $registro < $base, 'I-4: o registro fica na seção do que o site guarda');
 });
 
-teste('privacidade: [I-4] na exclusão, as anotações da conta saem e fica só a marca de conta excluída, por 7 dias', function (): void {
-    contem('Quando a conta é excluída, as anotações dela são apagadas, e fica só uma marca de conta excluída, com o código e a data. Essa marca serve para a conta excluída não voltar com uma cópia de segurança e fica 7 dias, o mesmo prazo das cópias de segurança.</p>', pv_pagina_teste(), 'I-4: a exclusão apaga as anotações e a marca fica 7 dias');
+teste('privacidade: [I-4] na exclusão, as anotações da conta saem e fica só a marca de conta excluída, que sai na limpeza depois de 7 dias', function (): void {
+    contem('Quando a conta é excluída, as anotações dela são apagadas, e fica só uma marca de conta excluída, com o código e a data. Essa marca serve para a conta excluída não voltar com uma cópia de segurança. Passados 7 dias, o mesmo prazo das cópias de segurança, ela sai na limpeza seguinte.</p>', pv_pagina_teste(), 'I-4: a exclusão apaga as anotações, e a marca sai na limpeza seguinte aos 7 dias (N-14 b)');
 });
 
 teste('privacidade: [menor 1] as medidas de segurança aparecem sem os números dos limites', function (): void {
@@ -194,7 +194,7 @@ teste('privacidade: [menor 1] as medidas de segurança aparecem sem os números 
 // também o ex-admin rebaixado, e não só para admin (minimiza o dado; não muda a decisão).
 teste('privacidade: [menor 3] cita o registro das ações de quem administra nos avisos: sem IP, prazo da conta, apagado na exclusão', function (): void {
     $corpo = pv_pagina_teste();
-    contem('<p><strong>Registro das ações de quem administra nos avisos.</strong> Quando quem administra liga ou desliga os seus avisos de novidades pelo painel, o site anota quem fez, a ação, o código da sua conta e a data, sem o endereço IP. Essas anotações ficam enquanto a conta existir e são apagadas quando ela é excluída. Quando quem administra liga ou desliga o envio dos avisos para o site inteiro, a anotação não tem conta afetada e é apagada depois de 90 dias. Se a conta de quem fez a ação for excluída, o usuário dela é trocado pelo código da conta, e as anotações não são apagadas por isso.</p>', $corpo, 'menor 3: o que o registro do painel guarda, sem IP, e os prazos');
+    contem('<p><strong>Registro das ações de quem administra nos avisos.</strong> Quando quem administra liga ou desliga os seus avisos de novidades pelo painel, o site anota quem fez, a ação, o código da sua conta e a data, sem o endereço IP. Essas anotações ficam enquanto a conta existir e são apagadas quando ela é excluída. Quando quem administra liga ou desliga o envio dos avisos para o site inteiro, a anotação não tem conta afetada e, passados 90 dias, sai na limpeza seguinte. Se a conta de quem fez a ação for excluída, o usuário dela é trocado pelo código da conta, e as anotações não são apagadas por isso.</p>', $corpo, 'menor 3: o que o registro do painel guarda, sem IP, e os prazos');
     $descadastros = strpos($corpo, '<strong>Registro de descadastros.</strong>');
     $painel = strpos($corpo, '<strong>Registro das ações de quem administra nos avisos.</strong>');
     $copias = strpos($corpo, '<strong>Cópias de segurança.</strong>');
@@ -204,7 +204,7 @@ teste('privacidade: [menor 3] cita o registro das ações de quem administra nos
 teste('privacidade: [log do admin, 06:40] a chave geral sai depois de 90 dias; na conta excluída de quem agiu, o código da conta fica no lugar do usuário', function (): void {
     $corpo = pv_pagina_teste();
     contem('Essas anotações ficam enquanto a conta existir e são apagadas quando ela é excluída.', $corpo, '06:40: a regra da conta afetada continua igual');
-    contem('Quando quem administra liga ou desliga o envio dos avisos para o site inteiro, a anotação não tem conta afetada e é apagada depois de 90 dias.', $corpo, '06:40 (a): a chave geral, sem conta afetada, sai depois de 90 dias');
+    contem('Quando quem administra liga ou desliga o envio dos avisos para o site inteiro, a anotação não tem conta afetada e, passados 90 dias, sai na limpeza seguinte.', $corpo, '06:40 (a): a chave geral, sem conta afetada, sai depois de 90 dias, na limpeza seguinte (N-14 b)');
     contem('Se a conta de quem fez a ação for excluída, o usuário dela é trocado pelo código da conta, e as anotações não são apagadas por isso.</p>', $corpo, '06:40 (b): qualquer conta excluída de quem agiu, o código da conta no lugar do usuário, sem apagar');
 });
 
@@ -212,4 +212,27 @@ teste('privacidade: [menor 4] quem administra apaga as cópias de segurança à 
     $corpo = pv_pagina_teste();
     contem('A cópia fica no servidor da hospedagem e, cifrada, no computador de quem administra. Quem administra o site apaga cada cópia à mão, em até 7 dias. Por isso, o e-mail de uma conta excluída ainda pode existir numa cópia até esse prazo.</p>', $corpo, 'menor 4: descarte à mão, em até 7 dias');
     naoContem('Cada cópia é descartada em 7 dias.', $corpo, 'menor 4: a frase sem o descarte à mão sai');
+});
+
+// N-14 da 4ª revisão do CISO (02/12/2026), um teste por subitem pedido, como acima. A faxina dos registros (envios,
+// marca de conta excluída e chave geral do log do painel) só roda no login de quem administra ou num envio, então
+// 7 e 90 dias são piso, e não prazo exato. Texto a ratificar pelo líder.
+
+teste('privacidade: [N-14 d] o registro dos envios segue o texto ratificado do runbook: códigos durante o envio e por 7 dias depois do último toque', function (): void {
+    $corpo = pv_pagina_teste();
+    contem('<p><strong>Registro dos envios de novidades.</strong> Para cada envio, o site guarda a versão, a data, uma marca que identifica o texto aprovado e as contagens: quantas contas receberam e quantas ficaram de fora. Enquanto o envio não termina, e por 7 dias depois do último toque dele (ou do fim, se terminou), o site guarda também um código de cada conta que já recebeu, para não mandar o mesmo aviso duas vezes. Esse código é feito a partir do número interno da conta, nunca do e-mail nem do usuário. Passados os 7 dias, os códigos saem na limpeza seguinte, que roda quando quem administra entra no site ou faz um envio. Depois disso, ficam só a versão, a data, a marca do texto e as contagens, que não identificam ninguém.</p>', $corpo, 'N-14 d: o parágrafo do registro de envios, como o texto de publicacao.md:472 ratificado às 06:05, com a saída como piso');
+    naoContem('Por 7 dias depois de cada envio', $corpo, 'N-14 d: o prazo mais curto que o código e que o runbook sai');
+});
+
+teste('privacidade: [N-14 b] 7 e 90 dias são piso: a marca e a chave geral saem na limpeza seguinte, que roda quando quem administra entra no site ou faz um envio', function (): void {
+    $corpo = pv_pagina_teste();
+    contem('que roda quando quem administra entra no site ou faz um envio.', $corpo, 'N-14 b: quando a limpeza roda');
+    contem('Passados 7 dias, o mesmo prazo das cópias de segurança, ela sai na limpeza seguinte.', $corpo, 'N-14 b: a marca de conta excluída sai na limpeza seguinte aos 7 dias');
+    contem('a anotação não tem conta afetada e, passados 90 dias, sai na limpeza seguinte.', $corpo, 'N-14 b: a chave geral do log do painel sai na limpeza seguinte aos 90 dias');
+    naoContem('fica 7 dias', $corpo, 'N-14 b: a marca não tem prazo exato de 7 dias');
+    naoContem('é apagada depois de 90 dias', $corpo, 'N-14 b: a chave geral não tem prazo exato de 90 dias');
+});
+
+teste('privacidade: [N-14 a] "Seus direitos" cita o que fica na exclusão: a marca de conta excluída, o código no registro dos envios e o código de quem agiu no painel', function (): void {
+    contem('Na exclusão, o que estiver no registro de erros e nas cópias de segurança sai nos prazos acima. Também saem nos prazos acima a marca de conta excluída e o código da conta que estiver no registro dos envios de novidades. Se a conta excluída tiver agido no painel, o código dela fica no lugar do usuário nas anotações dessas ações. Peça pelo contato acima.', pv_pagina_teste(), 'N-14 a: a frase da exclusão cita os três restos, e o código de quem agiu fica sem prazo próprio');
 });

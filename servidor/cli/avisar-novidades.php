@@ -335,7 +335,7 @@ function d26_avisar_trava(string $dir, string $hash)
 function d26_avisar_enviar_sob_trava(array $o, array $p, array $res, $trava): array
 {
     $somente = $o['somenteAdmin'];
-    if (!$somente && d26_avisar_envio_aberto($p['dir'], $p['hash'])) {
+    if (!$somente && d26_avisar_envio_aberto($p['dir'], $p['hash'], $p['corpo']['versao'], (int) $o['agora'])) {
         $res['parou'] = 'outro-envio-aberto';
         return $res;
     }
@@ -374,7 +374,7 @@ function d26_avisar_enviar_sob_trava(array $o, array $p, array $res, $trava): ar
         if (!$somente) {
             $registro['codigos'][] = $codigo;
             $vistos[$codigo] = true;
-            d26_avisar_registro_gravar($p['dir'], $p['hash'], $registro);
+            d26_avisar_registro_gravar($p['dir'], $p['hash'], d26_avisar_marcado($registro, $p['corpo']['versao'], $o['agora']));
         }
         try {
             $msg = ($o['montadora'])([
@@ -396,7 +396,7 @@ function d26_avisar_enviar_sob_trava(array $o, array $p, array $res, $trava): ar
             } else {
                 if (!$somente) {
                     $registro['codigos'] = array_values(array_filter($registro['codigos'], static fn (string $c): bool => $c !== $codigo));
-                    d26_avisar_registro_gravar($p['dir'], $p['hash'], $registro);
+                    d26_avisar_registro_gravar($p['dir'], $p['hash'], d26_avisar_marcado($registro, $p['corpo']['versao'], $o['agora']));
                 }
                 $res['falhas']++;
             }
@@ -408,7 +408,7 @@ function d26_avisar_enviar_sob_trava(array $o, array $p, array $res, $trava): ar
     }
     if ($res['parou'] === null && !$somente) {
         $registro['fim'] = $o['agora'];
-        d26_avisar_registro_gravar($p['dir'], $p['hash'], $registro);
+        d26_avisar_registro_gravar($p['dir'], $p['hash'], d26_avisar_marcado($registro, $p['corpo']['versao'], $o['agora']));
         d26_avisar_ultimo_gravar($p['dir'], $p['corpo']['versao'], $p['hash']);
     }
     return $res;
@@ -428,8 +428,12 @@ function d26_avisar_ultimo_gravar(string $dir, string $versao, string $hash): vo
     }
 }
 
-/** Há registro em curso (fim null) de OUTRO hash, falha fechada se não der para ler. Nunca mostra endereço. */
-function d26_avisar_envio_aberto(string $dir, string $hashAtual): bool
+/**
+ * Recusa o envio se há registro EM CURSO da MESMA versão, com último toque dentro de 7 dias. Outra versão não bloqueia.
+ * Falha fechada: registro ilegível recusa; registro sem versão, ou sem toque, conta como da mesma versão e recente.
+ * Nunca mostra endereço.
+ */
+function d26_avisar_envio_aberto(string $dir, string $hashAtual, string $versaoAtual, int $agora): bool
 {
     foreach (glob($dir . '/*.json') ?: [] as $arq) {
         $nome = basename($arq, '.json');
@@ -441,11 +445,26 @@ function d26_avisar_envio_aberto(string $dir, string $hashAtual): bool
         } catch (D26Indisponivel) {
             return true;
         }
-        if (($registro['fim'] ?? null) === null) {
-            return true;
+        if (($registro['fim'] ?? null) !== null) {
+            continue;
         }
+        if (is_string($registro['versao'] ?? null) && $registro['versao'] !== $versaoAtual) {
+            continue;
+        }
+        if (is_int($registro['toque'] ?? null) && $registro['toque'] < $agora - D26_NOVIDADES_REGISTRO_S) {
+            continue;
+        }
+        return true;
     }
     return false;
+}
+
+/** Marca o registro com a versão e o último toque antes de cada gravação (o toque renova a janela de 7 dias). */
+function d26_avisar_marcado(array $registro, string $versao, int $agora): array
+{
+    $registro['versao'] = $versao;
+    $registro['toque'] = $agora;
+    return $registro;
 }
 
 /**

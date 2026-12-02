@@ -209,14 +209,24 @@ function d26_novidades_faxina(string $dir, int $agora): void
 }
 
 /**
- * Poda pura: tira o registro cujo fim faz mais de 7 dias. Registro em curso (fim null) fica.
+ * Poda pura. Com fim, sai quando o fim faz mais de 7 dias. Em curso (fim null), sai quando o último toque faz mais de
+ * 7 dias (envio travado). Em curso sem toque (gravado antes deste campo) fica: falha fechada, sem data para podar.
  *
- * @param array<string, array{codigos: list<string>, fim: ?int}> $registros
- * @return array<string, array{codigos: list<string>, fim: ?int}>
+ * @param array<string, array<string, mixed>> $registros
+ * @return array<string, array<string, mixed>>
  */
 function d26_novidades_podar(array $registros, int $agora): array
 {
-    return array_filter($registros, static fn (array $r): bool => !(is_int($r['fim'] ?? null) && $r['fim'] < $agora - D26_NOVIDADES_REGISTRO_S));
+    $limite = $agora - D26_NOVIDADES_REGISTRO_S;
+    return array_filter($registros, static function (array $r) use ($limite): bool {
+        if (is_int($r['fim'] ?? null)) {
+            return $r['fim'] >= $limite;
+        }
+        if (is_int($r['toque'] ?? null)) {
+            return $r['toque'] >= $limite;
+        }
+        return true;
+    });
 }
 
 /**

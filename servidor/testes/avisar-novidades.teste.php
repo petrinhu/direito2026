@@ -291,6 +291,16 @@ teste('avisar-novidades: poda tira registro com fim há mais de 7 dias, mantém 
     igual(['limite', 'recente', 'em-curso'], $mantidos, 'poda em 7 dias');
 }, false);
 
+teste('avisar-novidades [seg 3]: poda tira o em curso cujo último toque tem mais de 7 dias, e fica com o recente', function (): void {
+    $agora = 1_800_000_000;
+    $dia = 86400;
+    $registros = [
+        'curso-velho' => ['codigos' => [], 'fim' => null, 'versao' => '1.2.0.0', 'toque' => $agora - 8 * $dia],
+        'curso-recente' => ['codigos' => [], 'fim' => null, 'versao' => '1.2.0.0', 'toque' => $agora - 2 * $dia],
+    ];
+    igual(['curso-recente'], array_keys(d26_novidades_podar($registros, $agora)), 'em curso segue o último toque');
+}, false);
+
 // ---- Primeiro envio, somente admin e montadora ---------------------------------------------------------
 
 teste('avisar-novidades: primeiro envio leva a frase (d); depois do envio completo o próximo não leva', function (): void {
@@ -422,19 +432,66 @@ teste('avisar-novidades [seg 2]: falha no 2º envio não grava o código dele; n
     );
 }, false);
 
-teste('avisar-novidades [seg 3]: registro em curso de outra versão recusa --enviar, sem endereço', function (): void {
+teste('avisar-novidades [seg 3]: registro em curso de OUTRA versão não recusa --enviar (a versão nova segue)', function (): void {
     $priv = dirTemporario() . '/privado';
     mkdir($priv . '/envios-novidades', 0700, true);
+    $agora = 1_800_000_000;
     file_put_contents($priv . '/envios-novidades/' . str_repeat('a', 64) . '.json',
-        json_encode(['codigos' => [d26_avisar_codigo(sprintf('%032x', 1))], 'fim' => null]));
+        json_encode(['codigos' => [d26_avisar_codigo(sprintf('%032x', 1))], 'fim' => null, 'versao' => '1.1.0.0', 'toque' => $agora - 60]));
     $enviados = [];
     $pausas = [];
-    $base = avisarOpcoes($priv, [avisarConta(1), avisarConta(2)], $enviados, $pausas);
+    $base = avisarOpcoes($priv, [avisarConta(1), avisarConta(2)], $enviados, $pausas, ['agora' => $agora]);
+    $hash = d26_avisar_simular($base)['hash'];
+    $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual(null, $r['parou'], 'outra versão não bloqueia');
+    igual(2, count($enviados), 'a versão nova sai para os dois');
+}, false);
+
+teste('avisar-novidades [seg 3]: registro em curso da MESMA versão, com toque dentro de 7 dias, recusa --enviar, sem endereço', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv . '/envios-novidades', 0700, true);
+    $agora = 1_800_000_000;
+    file_put_contents($priv . '/envios-novidades/' . str_repeat('a', 64) . '.json',
+        json_encode(['codigos' => [d26_avisar_codigo(sprintf('%032x', 1))], 'fim' => null, 'versao' => '1.2.0.0', 'toque' => $agora - 60]));
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1), avisarConta(2)], $enviados, $pausas, ['agora' => $agora]);
     $hash = d26_avisar_simular($base)['hash'];
     $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
     igual('outro-envio-aberto', $r['parou'], 'recusa com mensagem própria');
     igual([], $enviados, 'zero envio');
     naoContem('aluno1@dominio-de-teste.com', json_encode($r), 'sem endereço no resultado');
+}, false);
+
+teste('avisar-novidades [seg 3]: registro em curso da mesma versão com último toque há mais de 7 dias não recusa (a faxina o tira)', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv . '/envios-novidades', 0700, true);
+    $agora = 1_800_000_000;
+    file_put_contents($priv . '/envios-novidades/' . str_repeat('a', 64) . '.json',
+        json_encode(['codigos' => [d26_avisar_codigo(sprintf('%032x', 1))], 'fim' => null, 'versao' => '1.2.0.0', 'toque' => $agora - 8 * 86400]));
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1), avisarConta(2)], $enviados, $pausas, ['agora' => $agora]);
+    $hash = d26_avisar_simular($base)['hash'];
+    $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual(null, $r['parou'], 'não recusa');
+    igual(2, count($enviados), 'envia para os dois');
+    verdadeiro(!is_file($priv . '/envios-novidades/' . str_repeat('a', 64) . '.json'), 'o registro travado de 8 dias saiu');
+}, false);
+
+teste('avisar-novidades [seg 3]: o registro grava a versão e o último toque, além do fim', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $agora = 1_800_000_000;
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas, ['agora' => $agora]);
+    $hash = d26_avisar_simular($base)['hash'];
+    d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    $reg = json_decode((string) file_get_contents($priv . '/envios-novidades/' . $hash . '.json'), true);
+    igual('1.2.0.0', $reg['versao'] ?? null, 'versão gravada');
+    igual($agora, $reg['toque'] ?? null, 'último toque gravado');
+    igual($agora, $reg['fim'] ?? null, 'fim gravado');
 }, false);
 
 teste('avisar-novidades [seg 4]: faxina apaga registro com fim há mais de 7 dias, só em envios-novidades, relógio injetado', function (): void {
@@ -458,6 +515,22 @@ teste('avisar-novidades [seg 4]: faxina apaga registro com fim há mais de 7 dia
     verdadeiro(is_file("$dir/seis.json"), 'seis dias fica');
     verdadeiro(is_file("$dir/curso.json"), 'sem fim fica');
     verdadeiro(is_file($priv . '/fora.json'), 'fora de envios-novidades fica');
+}, false);
+
+teste('avisar-novidades [seg 3]: faxina tira o em curso com último toque há mais de 7 dias, e fica com o recente e o sem toque', function (): void {
+    $priv = dirTemporario() . '/privado';
+    $dir = $priv . '/envios-novidades';
+    mkdir($dir, 0700, true);
+    $agora = 1_800_000_000;
+    $dia = 86400;
+    file_put_contents("$dir/velho.json", json_encode(['codigos' => ['x'], 'fim' => null, 'versao' => '1.2.0.0', 'toque' => $agora - 8 * $dia]));
+    file_put_contents("$dir/recente.json", json_encode(['codigos' => ['y'], 'fim' => null, 'versao' => '1.2.0.0', 'toque' => $agora - 2 * $dia]));
+    // Registro antigo, sem toque: não tem data para podar, e fica (falha fechada, como na poda pura).
+    file_put_contents("$dir/sem-toque.json", json_encode(['codigos' => ['z'], 'fim' => null]));
+    d26_novidades_faxina($dir, $agora);
+    verdadeiro(!is_file("$dir/velho.json"), 'em curso de 8 dias sem toque recente sai');
+    verdadeiro(is_file("$dir/recente.json"), 'em curso de 2 dias fica');
+    verdadeiro(is_file("$dir/sem-toque.json"), 'em curso sem toque fica');
 }, false);
 
 teste('avisar-novidades [seg 5]: ativo ausente conta como inativa (critério de contas.php, === true)', function (): void {

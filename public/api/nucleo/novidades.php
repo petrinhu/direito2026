@@ -302,7 +302,8 @@ function d26_aviso_registrar_exclusao(string $priv, array $conta): void
 /**
  * Log de avisos do admin (EMN-AUD) na exclusão de uma conta, sem marca de 7 dias:
  * - R1: apaga TODAS as linhas em que ela é o alvo (o código do uid);
- * - R2: se a conta era admin, troca o login dela pelo código do uid nas linhas em que ela é quem agiu. Não apaga.
+ * - R2: troca o login dela pelo código do uid nas linhas em que ela é quem agiu, seja admin, ex-admin rebaixado ou
+ *   aluno (minimiza o dado). Não apaga.
  * Conta sem uid no formato não tem código: nada é apagado nem trocado (a linha da chave geral não tem alvo e não casa).
  *
  * @param array<string, mixed> $conta
@@ -314,15 +315,14 @@ function d26_avisos_admin_excluida(string $priv, array $conta): void
         return;
     }
     $login = (string) ($conta['usuario'] ?? '');
-    $eraAdmin = ($conta['admin'] ?? null) === true;
-    d26_log_reescrever($priv, D26_AVISOS_ADMIN_REGISTRO, static function (?array $d, string $linha) use ($codigo, $login, $eraAdmin): ?string {
+    d26_log_reescrever($priv, D26_AVISOS_ADMIN_REGISTRO, static function (?array $d, string $linha) use ($codigo, $login): ?string {
         if ($d === null) {
             return $linha;
         }
         if (($d['alvo'] ?? null) === $codigo) {
             return null;
         }
-        if ($eraAdmin && ($d['quem'] ?? null) === $login) {
+        if ($login !== '' && ($d['quem'] ?? null) === $login) {
             $d['quem'] = $codigo;
             return json_encode($d, JSON_THROW_ON_ERROR);
         }

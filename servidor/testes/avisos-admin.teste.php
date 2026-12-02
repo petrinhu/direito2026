@@ -305,3 +305,29 @@ teste('EMN-AUD [R3]: o envio (--enviar) faz a mesma faxina da chave geral com ma
     contem('novo89', $depois, 'o envio manteve a de 89 dias');
     apagarArvore(dirname($priv));
 });
+
+teste('EMN-AUD [R2b]: excluir uma conta troca o login dela pelo código nas linhas em que agiu, mesmo rebaixada de admin ou não admin', function (): void {
+    $a = avisosAmbiente('conta');
+    $a->semearUsuario('vice', 'SenhaViceTeste123', true, false);
+    $admin = $a->entrar();
+    $vice = $a->entrar('vice', 'SenhaViceTeste123');
+    igual(200, $vice->post('/api/usuarios.php', ['acao' => 'avisos-geral', 'ligado' => true])->status, 'o vice liga a chave geral');
+    $codVice = d26_aviso_codigo_uid(avisosContaDe($a, 'vice')['uid']);
+    // Rebaixa o vice: a conta deixa de ser admin, mas as linhas dele continuam no log.
+    $dados = $a->lerUsuarios();
+    foreach ($dados['usuarios'] as $k => $c) {
+        if ($c['usuario'] === 'vice') {
+            $dados['usuarios'][$k]['admin'] = false;
+        }
+    }
+    file_put_contents($a->priv . '/usuarios.json', json_encode($dados, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    // Um aluno que agiu sem ser admin (linha escrita direto pela função de registro) também tem o login trocado.
+    d26_avisos_admin_registrar($a->priv, 'ana', 'avisos-desligar', d26_aviso_codigo_uid(avisosContaDe($a, 'ana')['uid']), false);
+    igual(200, $admin->post('/api/usuarios.php', ['acao' => 'excluir', 'usuario' => 'vice'])->status, 'o chefe exclui o vice rebaixado');
+    $texto = (string) file_get_contents($a->priv . '/avisos-admin.jsonl');
+    naoContem('vice', $texto, 'o login do vice rebaixado não aparece no log');
+    igual(2, count(avisosLogLinhas($a)), 'a linha do vice fica, trocada pelo código');
+    $linhas = array_map(static fn (string $l): array => json_decode($l, true, 512, JSON_THROW_ON_ERROR), avisosLogLinhas($a));
+    igual([$codVice, 'ana'], array_column($linhas, 'quem'), 'quem é o código do vice; ana segue igual');
+    $a->parar();
+});

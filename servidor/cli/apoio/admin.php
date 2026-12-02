@@ -112,10 +112,11 @@ function d26_admin_cli_definir(string $priv, string $login, bool $admin): string
  */
 function d26_admin_cli_remover(string $priv, string $login): string
 {
-    return (string) d26_atualizar_json(
+    $removida = null; // N-6: a linha de exclusão sai só depois da gravação do usuarios.json
+    $resultado = (string) d26_atualizar_json(
         d26_contas_arquivo($priv),
         D26_CONTAS_PADRAO,
-        static function (array &$d) use ($priv, $login): string {
+        static function (array &$d) use ($login, &$removida): string {
             $us = d26_admin_cli_lidas($d);
             $i = d26_admin_cli_indice($us, $login);
             if ($i === null) {
@@ -127,11 +128,15 @@ function d26_admin_cli_remover(string $priv, string $login): string
             if (d26_deixaria_sem_admin($antes, $us)) {
                 return 'ultimo-admin';
             }
-            d26_aviso_registrar_exclusao($priv, $antes[$i]); // I-2: depois da última recusa, sob a trava do usuarios.json
+            $removida = $antes[$i];
             $d['usuarios'] = $us;
             return 'ok';
         },
         true,
         false
     );
+    if ($resultado === 'ok' && $removida !== null) {
+        d26_aviso_registrar_exclusao($priv, $removida); // N-6: depois da gravação do usuarios.json
+    }
+    return $resultado;
 }

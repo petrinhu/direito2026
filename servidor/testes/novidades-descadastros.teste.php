@@ -271,3 +271,23 @@ teste('EMN-R-USU [I-2]: a reaplicação recusa, sem gravar, se tirar o último a
     igual($antes, (string) file_get_contents($priv . '/usuarios.json'), 'nada gravado');
     apagarArvore($dir);
 }, false);
+
+// ---- N-6 (CISO 3ª rev., delta f377c57): a linha de exclusão só sai depois da gravação do usuarios.json ---------
+
+teste('EMN-R-USU [N-6]: falha ao gravar o usuarios.json na exclusão não deixa linha de exclusão fantasma', function (): void {
+    [$dir, $priv] = rusuPriv(['petrus' => ['admin' => true], 'ana' => []]);
+    touch($priv . '/usuarios.json.lock');
+    touch($priv . '/novidades-descadastros.jsonl');
+    chmod($priv, 0500); // a gravação atômica do usuarios.json precisa criar arquivo no diretório: falha aqui
+    $falhou = false;
+    try {
+        d26_contas_excluir($priv, 'ana');
+    } catch (Throwable) {
+        $falhou = true;
+    }
+    chmod($priv, 0700);
+    verdadeiro($falhou, 'a gravação do usuarios.json falhou');
+    igual(0, count(rusuLinhas($priv)), 'sem linha de exclusão fantasma');
+    igual(true, array_key_exists('ana', cliContasPorLogin($priv)), 'ana segue viva');
+    apagarArvore($dir);
+}, false);

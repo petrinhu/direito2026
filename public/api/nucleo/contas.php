@@ -579,10 +579,11 @@ function d26_conta_publica(array $c, ?int $agora = null, ?bool $conectado = null
  */
 function d26_contas_mutar(string $priv, string $login, callable $fn): string
 {
-    return d26_atualizar_json(
+    $excluida = null; // N-6: a linha de exclusão sai só depois da gravação do usuarios.json
+    $r = d26_atualizar_json(
         d26_contas_arquivo($priv),
         D26_CONTAS_PADRAO,
-        static function (array &$d) use ($priv, $login, $fn): string {
+        static function (array &$d) use ($login, $fn, &$excluida): string {
             $d['usuarios'] = array_values($d['usuarios'] ?? []);
             foreach ($d['usuarios'] as $i => $c) {
                 if ($c['usuario'] !== $login) {
@@ -590,7 +591,7 @@ function d26_contas_mutar(string $priv, string $login, callable $fn): string
                 }
                 $r = $fn($c);
                 if ($r === 'excluida') {
-                    d26_aviso_registrar_exclusao($priv, $c); // I-2: antes de sair da lista, sob o mesmo lock
+                    $excluida = $c;
                     array_splice($d['usuarios'], $i, 1);
                 } else {
                     $d['usuarios'][$i] = $c;
@@ -602,6 +603,10 @@ function d26_contas_mutar(string $priv, string $login, callable $fn): string
         false,
         false
     );
+    if ($excluida !== null) {
+        d26_aviso_registrar_exclusao($priv, $excluida);
+    }
+    return $r;
 }
 
 /** @return array<string, mixed> conta nova: nasce com deveTrocarSenha e uid/versaoSessao aleatórios */
@@ -867,14 +872,14 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
 {
     // $emailLido: o e-mail da conta alvo lido DENTRO do lock, só no 'redefinir' (P9: o E3 não pode ler o e-mail depois do lock).
     $emailLido = null;
-    return d26_atualizar_json(
+    $excluidas = []; // N-6: contas excluídas nesta ação; a linha sai depois da gravação
+    $resultado = d26_atualizar_json(
         d26_contas_arquivo($priv),
         D26_CONTAS_PADRAO,
-        static function (array &$d) use ($priv, $ator, $acao, $alvo, $hash, $convite, $email, $confirmacaoAluno, $geral, &$emailLido): string {
+        static function (array &$d) use ($priv, $ator, $acao, $alvo, $hash, $convite, $email, $confirmacaoAluno, $geral, &$emailLido, &$excluidas): string {
             $original = $d;
             $us = array_values(array_map('d26_conta_validar', $d['usuarios'] ?? []));
             $antesUs = $us;
-            $excluidas = []; // I-2: contas removidas nesta ação; a linha de exclusão só sai depois da última recusa
             $atorOk = false;
             foreach ($us as $c) {
                 if ($c['usuario'] === ($ator['usuario'] ?? null)) {
@@ -997,15 +1002,18 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
                 $d = $original;
                 return 'ultimo-admin';
             }
-            foreach ($excluidas as $ex) {
-                d26_aviso_registrar_exclusao($priv, $ex);
-            }
             $d['usuarios'] = $us;
             return 'ok';
         },
         false,
         false
     );
+    if ($resultado === 'ok') {
+        foreach ($excluidas as $ex) { // N-6: depois da gravação do usuarios.json
+            d26_aviso_registrar_exclusao($priv, $ex);
+        }
+    }
+    return $resultado;
 }
 
 /**

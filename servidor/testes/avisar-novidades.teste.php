@@ -1095,3 +1095,12 @@ teste('avisar-novidades [N-2]: envio parado há mais de 7 dias é podado; a faxi
     $s = d26_avisar_simular($base);
     igual(true, $s['podado'] ?? null, 'o simular mostra que a versão está podada');
 }, false);
+
+// ---- N-9 (CISO 3ª rev., delta f377c57): texto velho sobre "hash" como chave do registro, no CLI e no runbook ----
+
+teste('avisar-novidades [N-9]: o cabeçalho do CLI e o runbook não falam mais em "mesmo hash" nem em "trava do hash"', function (): void {
+    $cli = (string) file_get_contents(RAIZ_REPO . '/servidor/cli/avisar-novidades.php');
+    naoContem('com o mesmo hash', $cli, 'cabeçalho do CLI: a retomada é por versão, o hash é só a confirmação');
+    $runbook = (string) file_get_contents(RAIZ_REPO . '/docs/publicacao.md');
+    naoContem('trava do hash', $runbook, 'runbook: a trava é por versão');
+}, false);

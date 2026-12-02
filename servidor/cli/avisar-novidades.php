@@ -14,7 +14,7 @@ declare(strict_types=1);
  * dentro do teto total do site. Retoma sem repetir (B-1): o registro é por versão e guarda o código derivado do uid,
  * nunca o e-mail; a retomada com outro hash (aluno que saiu ou entrou) conta quem já recebeu em todas as versões da janela.
  *
- * Saídas: 0 concluiu ou simulou; 1 recusou ou falhou; 2 parou no teto (retoma no dia seguinte, com o mesmo hash).
+ * Saídas: 0 concluiu ou simulou; 1 recusou ou falhou; 2 parou no teto (retoma no dia seguinte; o hash que o líder confirma é o do --simular da retomada).
  * Nenhum endereço sai na saída nem no erros.log.
  *
  * O núcleo puro (d26_avisar_*) recebe montadora, pausa e envio injetados: os testes o usam sem conectar.

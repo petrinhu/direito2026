@@ -615,7 +615,7 @@ teste('avisar-novidades [seg 11a]: chave geral desligada no meio do lote para o 
     ]));
     igual(1, count($enviados), 'só o 1º sai');
     igual('desligada', $r['parou'], 'parou pela chave geral no meio');
-});
+}, false);
 
 teste('avisar-novidades [seg 11b]: aluno desligado no meio do lote não recebe o envio seguinte', function (): void {
     $priv = dirTemporario() . '/privado';
@@ -638,7 +638,7 @@ teste('avisar-novidades [seg 11b]: aluno desligado no meio do lote não recebe o
     ]));
     igual(1, count($enviados), 'o aluno 2 não recebe');
     igual('aluno1@dominio-de-teste.com', $enviados[0]['destinatario'], 'só o aluno 1');
-});
+}, false);
 
 teste('avisar-novidades [seg 2a]: envio com a trava de outro processo ocupada recusa, sem enviar nada', function (): void {
     $priv = dirTemporario() . '/privado';
@@ -655,7 +655,7 @@ teste('avisar-novidades [seg 2a]: envio com a trava de outro processo ocupada re
     fclose($outro);
     igual('trava-ocupada', $r['parou'], 'parou pela trava');
     igual([], $enviados, 'zero envio');
-});
+}, false);
 
 teste('avisar-novidades [seg 2b]: registro relido sob a trava: o aluno que já consta no registro não recebe de novo', function (): void {
     $priv = dirTemporario() . '/privado';
@@ -714,6 +714,9 @@ teste('avisar-novidades [seg 8d]: cada envio grava as contagens fora de envios-n
     $linha = json_decode(trim($texto), true);
     igual(2, $linha['enviados'] ?? null, 'quantas contas receberam');
     igual('1.2.0.0', $linha['versao'] ?? null, 'versão');
+    igual($hash, $linha['hash'] ?? null, 'a marca do texto aprovado (o hash)');
+    igual(0, $linha['excluidos']['reservado'] ?? null, 'contagem de excluídos sai, sem endereço');
+    verdadeiro(array_key_exists('desligado', $linha['excluidos'] ?? []), 'excluídos por motivo');
     verdadeiro(is_string($linha['data'] ?? null), 'data do envio');
     naoContem('@', $texto, 'nenhum e-mail');
     naoContem(sprintf('%032x', 1), $texto, 'nenhum uid');
@@ -751,3 +754,41 @@ teste('avisar-novidades [seg 6b]: parada pelo teto total não consome a sub-cota
         verdadeiro(d26_avisar_reservar_subteto($priv, $agora), "sub-cota $i ainda livre");
     }
 }, false);
+
+teste('avisar-novidades [seg 7]: falha ambígua depois do DATA (etapa dados, sem código) conta como enviada, sem reenvio', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $falhou = false;
+    $base = avisarOpcoes($priv, [avisarConta(1), avisarConta(2)], $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    $r1 = d26_avisar_enviar(array_merge($base, [
+        'hashConfirmar' => $hash,
+        'enviar' => static function (array $msg) use (&$enviados, &$falhou): void {
+            if (!$falhou) {
+                $falhou = true;
+                throw new D26EnvioFalhou('dados'); // sem código: não se sabe se o servidor aceitou a mensagem
+            }
+            $enviados[] = $msg;
+        },
+    ]));
+    igual('falha', $r1['parou'], 'o lote para na falha');
+    $r2 = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual(1, count($enviados), 'na retomada sai só o 2º');
+    igual('aluno2@dominio-de-teste.com', $enviados[0]['destinatario'], 'o 1º não é reenviado');
+    igual(1, $r2['ja'], 'o 1º consta como já enviado');
+}, false);
+
+teste('avisar-novidades [seg 8c]: a tela de entrada (acesso.php) do admin também faz a faxina no login', function (): void {
+    $a = Ambiente::novo();
+    $dir = $a->priv . '/envios-novidades';
+    mkdir($dir, 0700, true);
+    file_put_contents($dir . '/antigo.json', json_encode(['codigos' => ['x'], 'fim' => time() - 30 * 86400]));
+    $c = $a->clienteComSessao();
+    [$token, $destino] = acessoTela($c);
+    $r = acessoEnviar($c, $token, $destino, Ambiente::LOGIN_ADMIN, Ambiente::SENHA_ADMIN);
+    igual(303, $r->status, 'o admin entra pela tela de entrada');
+    verdadeiro(!is_file($dir . '/antigo.json'), 'o registro de 30 dias saiu pelo acesso.php');
+    $a->parar();
+});

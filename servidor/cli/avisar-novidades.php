@@ -272,6 +272,8 @@ function d26_avisar_enviar(array $o): array
                 'ja' => $r['ja'],
                 'falhas' => $r['falhas'],
                 'parou' => $r['parou'],
+                'hash' => $p['hash'],
+                'excluidos' => $p['triagem']['excluidos'],
             ]);
         }
         return $r;
@@ -385,12 +387,19 @@ function d26_avisar_enviar_sob_trava(array $o, array $p, array $res, $trava): ar
             ($o['enviar'])($msg);
         } catch (Throwable $e) {
             d26_log_erro_em($o['priv'], 'novidades', 'envio-' . $e::class);
-            if (!$somente) {
-                // Falha não conta como enviado: o código sai do registro e o aluno recebe na retomada.
-                $registro['codigos'] = array_values(array_filter($registro['codigos'], static fn (string $c): bool => $c !== $codigo));
-                d26_avisar_registro_gravar($p['dir'], $p['hash'], $registro);
+            // SEG2 (7): falha de SMTP depois do DATA, sem código do servidor, é ambígua: a mensagem pode ter sido aceita.
+            // Conta como enviada e o código fica no registro, sem reenvio. Um código do servidor (554 etc.) é recusa
+            // definitiva: esse código sai do registro e o aluno recebe na retomada.
+            $ambigua = $e instanceof D26EnvioFalhou && $e->etapa === 'dados' && $e->codigo === null;
+            if ($ambigua) {
+                $res['enviados']++;
+            } else {
+                if (!$somente) {
+                    $registro['codigos'] = array_values(array_filter($registro['codigos'], static fn (string $c): bool => $c !== $codigo));
+                    d26_avisar_registro_gravar($p['dir'], $p['hash'], $registro);
+                }
+                $res['falhas']++;
             }
-            $res['falhas']++;
             $res['parou'] = 'falha';
             break;
         }

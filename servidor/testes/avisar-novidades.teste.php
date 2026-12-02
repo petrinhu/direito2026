@@ -356,3 +356,83 @@ teste('avisar-novidades: --simular e --enviar juntos são recusados', function (
 teste('avisar-novidades: publicar.sh não cita o CLI', function (): void {
     naoContem('avisar-novidades', (string) file_get_contents(RAIZ_REPO . '/scripts/publicar.sh'), 'publicar.sh');
 }, false);
+
+// ---- Montadora REAL + SMTP falso (F3 já no ramo) --------------------------------------------------------
+
+/** SMTP falso do teste, no mesmo padrão de correio.teste.php (que não é carregado aqui para não duplicar testes). */
+function avisarSmtpFalso(array $roteiro): array
+{
+    $dir = dirTemporario();
+    $arqRoteiro = $dir . '/roteiro.json';
+    $conversa = $dir . '/conversa.bin';
+    file_put_contents($arqRoteiro, json_encode($roteiro, JSON_THROW_ON_ERROR));
+    $pipes = [];
+    $proc = proc_open(
+        [PHP_BINARY, RAIZ_REPO . '/servidor/testes/apoio/smtpFalso.php', $arqRoteiro, $conversa],
+        [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['file', $dir . '/falso.err', 'w']],
+        $pipes
+    );
+    if (!is_resource($proc)) {
+        falhar('smtp falso não iniciou');
+    }
+    $linha = fgets($pipes[1]);
+    $porta = $linha === false ? 0 : (int) trim($linha);
+    if ($porta <= 0) {
+        falhar('smtp falso não informou a porta');
+    }
+    return ['proc' => $proc, 'pipes' => $pipes, 'porta' => $porta, 'conversa' => $conversa];
+}
+
+function avisarSmtpFalsoFechar(array $falso): void
+{
+    foreach ($falso['pipes'] as $pipe) {
+        if (is_resource($pipe)) {
+            fclose($pipe);
+        }
+    }
+    if (is_resource($falso['proc'])) {
+        proc_terminate($falso['proc']);
+        proc_close($falso['proc']);
+    }
+}
+
+teste('avisar-novidades: --somente-admin com a montadora REAL entrega ao admin pelo SMTP falso, sem registro', function (): void {
+    require_once RAIZ_REPO . '/public/api/nucleo/correio.php';
+    $dir = dirTemporario();
+    $priv = $dir . '/privado';
+    mkdir($priv, 0700, true);
+    d26_garantir_estrutura($priv);
+    file_put_contents($priv . '/smtp.usuario', 'caixa-dona@dominio-de-teste.com');
+    file_put_contents($priv . '/smtp.senha', 'SenhaSmtpSinteticaAvisar-1');
+    chmod($priv . '/smtp.usuario', 0600);
+    chmod($priv . '/smtp.senha', 0600);
+    $falso = avisarSmtpFalso(['ehlo' => ['250-smtp.falso.teste', '250 AUTH LOGIN']]);
+    try {
+        $enviados = [];
+        $pausas = [];
+        $contas = [avisarConta(1), avisarConta(2, ['admin' => true, 'email' => 'admin@dominio-de-teste.com'])];
+        $base = avisarOpcoes($priv, $contas, $enviados, $pausas, [
+            'somenteAdmin' => true,
+            'montadora' => d26_avisar_montadora('d26_correio_msg_novidades'),
+            'linkSair' => static fn (string $uid, string $login): string => 'https://exemplo.invalid/sair?uid=' . $uid,
+            'enviar' => static function (array $msg) use ($priv, $falso): void {
+                d26_correio_enviar($msg, $priv, ['endereco' => 'tcp://127.0.0.1:' . $falso['porta'], 'tls' => false]);
+            },
+        ]);
+        igual(true, $base['montadora'] !== null, 'montadora real encontrada');
+        $hash = d26_avisar_simular($base)['hash'];
+        $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+        igual(1, $r['enviados'], 'só o admin');
+        igual(null, $r['parou'], 'concluiu');
+        $conversa = (string) @file_get_contents($falso['conversa']);
+        contem('RCPT TO:<admin@dominio-de-teste.com>', $conversa, 'destinatário é o admin');
+        contem('List-Unsubscribe: <https://exemplo.invalid/sair?uid=', $conversa, 'cabeçalho de descadastro');
+        contem('Subject: ', $conversa, 'cabeçalho Subject no fio');
+        igual(D26_AVISAR_ASSUNTO, d26_correio_msg_novidades(['destinatario' => 'x@dominio-de-teste.com', 'itens' => ['Novo: x'], 'primeiroEnvio' => false, 'linkSair' => 'https://exemplo.invalid/s?t=1', 'linkAviso' => null])['assunto'], 'assunto da F3 é o do CLI');
+        naoContem('aluno1@dominio-de-teste.com', $conversa, 'aluno fora');
+        verdadeiro(glob($priv . '/envios-novidades/*.json') === [], 'somente-admin sem registro');
+        verdadeiro(!is_file($priv . '/envios-novidades/ultimo.json'), 'somente-admin sem ultimo.json');
+    } finally {
+        avisarSmtpFalsoFechar($falso);
+    }
+}, true, true);

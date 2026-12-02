@@ -225,3 +225,39 @@ teste('EMN-AUD [R1]: excluir a conta apaga do log de avisos as linhas em que ela
     igual(1, count(avisosLogLinhas($a)), 'sobra só a linha da chave geral');
     $a->parar();
 });
+
+teste('EMN-AUD [R2]: excluir um admin troca o login dele pelo código da conta nas linhas em que ele é quem agiu, sem apagar nenhuma', function (): void {
+    $a = avisosAmbiente('conta');
+    $a->semearUsuario('vice', 'SenhaViceTeste123', true, false);
+    $admin = $a->entrar();
+    $vice = $a->entrar('vice', 'SenhaViceTeste123');
+    igual(200, $admin->post('/api/usuarios.php', ['acao' => 'avisos-geral', 'ligado' => true])->status, 'o chefe liga a chave geral');
+    igual(200, $vice->post('/api/usuarios.php', ['acao' => 'avisos-geral', 'ligado' => false])->status, 'o vice desliga a chave geral');
+    igual(200, $vice->post('/api/usuarios.php', ['acao' => 'avisos-ligar', 'usuario' => 'ana', 'confirmacaoAlunoPediu' => true])->status, 'o vice religa ana');
+    $codVice = d26_aviso_codigo_uid(avisosContaDe($a, 'vice')['uid']);
+    $codAna = d26_aviso_codigo_uid(avisosContaDe($a, 'ana')['uid']);
+    igual(3, count(avisosLogLinhas($a)), 'três linhas antes: geral do chefe, geral do vice e ana');
+    igual(200, $admin->post('/api/usuarios.php', ['acao' => 'excluir', 'usuario' => 'vice'])->status, 'o chefe exclui o vice');
+
+    $linhas = array_map(static fn (string $l): array => json_decode($l, true, 512, JSON_THROW_ON_ERROR), avisosLogLinhas($a));
+    igual(3, count($linhas), 'nenhuma linha sai: a ação do vice continua no log');
+    igual([Ambiente::LOGIN_ADMIN, $codVice, $codVice], array_column($linhas, 'quem'), 'quem: o login do vice virou o código da conta');
+    igual([null, null, $codAna], array_column($linhas, 'alvo'), 'o alvo não muda');
+    igual(['avisos-geral', 'avisos-geral', 'avisos-ligar'], array_column($linhas, 'acao'), 'ação, na ordem');
+    naoContem('vice', (string) file_get_contents($a->priv . '/avisos-admin.jsonl'), 'o login do vice não aparece no log');
+    $a->parar();
+});
+
+teste('EMN-AUD [R2]: a exclusão recusada (último admin) não mexe no log de avisos', function (): void {
+    $dir = dirTemporario();
+    $priv = $dir . '/privado';
+    mkdir($priv, 0700, true);
+    d26_contas_criar($priv, 'chefe', 'h', true);
+    d26_contas_criar($priv, 'ana', 'h', false);
+    $ator = d26_contas_buscar($priv, 'chefe');
+    igual('ok', d26_admin_agir($priv, $ator, 'avisos-desligar', 'ana'), 'uma linha no log');
+    $antes = (string) file_get_contents($priv . '/avisos-admin.jsonl');
+    igual('ultimo-admin', d26_admin_agir($priv, $ator, 'excluir', 'chefe'), 'o único admin não sai');
+    igual($antes, (string) file_get_contents($priv . '/avisos-admin.jsonl'), 'o log ficou como estava');
+    apagarArvore($dir);
+});

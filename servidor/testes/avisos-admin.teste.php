@@ -331,3 +331,46 @@ teste('EMN-AUD [R2b]: excluir uma conta troca o login dela pelo código nas linh
     igual([$codVice, 'ana'], array_column($linhas, 'quem'), 'quem é o código do vice; ana segue igual');
     $a->parar();
 });
+
+// ---- N-13 (CISO 4ª rev.): o log do admin não pode impedir o DESLIGAR (o lado seguro). Desligar passa mesmo se o log
+// não grava, e a falha vai ao erros.log. Ligar continua falhando fechado. O log é tornado ilegível com um diretório no
+// lugar do arquivo. Nomes começam com "EMN-AUD [N-13]".
+
+teste('EMN-AUD [N-13]: desligar o aviso de um aluno passa mesmo com o log do admin inacessível; a falha vai ao erros.log', function (): void {
+    $a = Ambiente::novo();
+    $a->semearUsuario('ana', 'SenhaAnaTeste1', false, false);
+    $admin = $a->entrar();
+    mkdir($a->priv . '/' . D26_AVISOS_ADMIN_REGISTRO); // o log não pode ser gravado: é um diretório
+    igual(200, $admin->post('/api/usuarios.php', ['acao' => 'avisos-desligar', 'usuario' => 'ana'])->status, 'desligar passa');
+    igual(false, avisosContaDe($a, 'ana')['avisoNovidades'] ?? null, 'ana ficou desligada');
+    verdadeiro(strpos((string) @file_get_contents($a->priv . '/erros.log'), 'avisos-admin') !== false, 'a falha do log foi ao erros.log');
+    $a->parar();
+});
+
+teste('EMN-AUD [N-13]: desligar a chave geral passa mesmo com o log do admin inacessível; a falha vai ao erros.log', function (): void {
+    $a = Ambiente::novo();
+    $a->semearUsuario('ana', 'SenhaAnaTeste1', false, false);
+    file_put_contents($a->priv . '/avisos-novidades.json', json_encode(['ligado' => true]));
+    $admin = $a->entrar();
+    mkdir($a->priv . '/' . D26_AVISOS_ADMIN_REGISTRO);
+    igual(200, $admin->post('/api/usuarios.php', ['acao' => 'avisos-geral', 'ligado' => false])->status, 'desligar a chave geral passa');
+    $geral = json_decode((string) file_get_contents($a->priv . '/avisos-novidades.json'), true);
+    igual(false, $geral['ligado'] ?? null, 'a chave geral ficou desligada');
+    verdadeiro(strpos((string) @file_get_contents($a->priv . '/erros.log'), 'avisos-admin') !== false, 'a falha do log foi ao erros.log');
+    $a->parar();
+});
+
+teste('EMN-AUD [N-13]: ligar com o log do admin inacessível continua falhando fechado (nada muda)', function (): void {
+    $a = Ambiente::novo();
+    $a->semearUsuario('ana', 'SenhaAnaTeste1', false, false);
+    d26_novidades_preferencia($a->priv, 'ana', false, 'painel');
+    $admin = $a->entrar();
+    mkdir($a->priv . '/' . D26_AVISOS_ADMIN_REGISTRO);
+    $s = $admin->post('/api/usuarios.php', ['acao' => 'avisos-geral', 'ligado' => true])->status;
+    verdadeiro($s !== 200, 'ligar a chave geral recusa quando o log não grava (status ' . $s . ')');
+    verdadeiro(!is_file($a->priv . '/avisos-novidades.json') || json_decode((string) file_get_contents($a->priv . '/avisos-novidades.json'), true)['ligado'] !== true, 'a chave geral não ficou ligada');
+    $s2 = $admin->post('/api/usuarios.php', ['acao' => 'avisos-ligar', 'usuario' => 'ana', 'confirmacaoAlunoPediu' => true])->status;
+    verdadeiro($s2 !== 200, 'religar o aluno recusa quando o log não grava (status ' . $s2 . ')');
+    igual(false, avisosContaDe($a, 'ana')['avisoNovidades'] ?? null, 'ana segue desligada');
+    $a->parar();
+});

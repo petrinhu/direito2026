@@ -239,6 +239,7 @@ function d26_avisar_simular(array $o): array
         }
     }
     return [
+        'podado' => !$o['somenteAdmin'] && is_file($p['dir'] . '/podado-' . $p['nome'] . '.marca'),
         'assunto' => $p['corpo']['assunto'] ?? D26_AVISAR_ASSUNTO,
         'versao' => $o['versaoNoAr'],
         'itens' => $p['corpo']['itens'] ?? [],
@@ -264,6 +265,7 @@ function d26_avisar_texto_simular(array $resumo): string
         '',
         'destinatarios: ' . $resumo['destinatarios'],
         'ja enviados nesta versão: ' . $resumo['jaEnviados'],
+        'envio parado podado (retomada recusada): ' . ($resumo['podado'] ? 'sim' : 'não'),
         'excluidos: reservado=' . $resumo['excluidos']['reservado']
             . ', desligado=' . $resumo['excluidos']['desligado']
             . ', nunca-entrou=' . $resumo['excluidos']['nuncaEntrou']
@@ -321,6 +323,11 @@ function d26_avisar_enviar(array $o): array
     }
     if (!is_string($o['hashConfirmar']) || !hash_equals($p['hash'], $o['hashConfirmar'])) {
         $res['parou'] = 'hash';
+        return $res;
+    }
+    // N-2: a versão deste envio parado foi podada pela faxina: recusa, para não reenviar a quem já recebeu.
+    if (!$somente && is_file($p['dir'] . '/podado-' . $p['nome'] . '.marca')) {
+        $res['parou'] = 'registro-podado';
         return $res;
     }
     // I-3 (K1=2): a chave do token só nasce no 1º envio. Sem a chave, mas com rastro de envio anterior (ultimo.json,
@@ -629,6 +636,9 @@ function d26_avisar_principal(array $argv): int
         return 0;
     }
     echo "parou: {$r['parou']}\n";
+    if ($r['parou'] === 'registro-podado') {
+        fwrite(STDERR, "$cmd: esta versão tem um envio parado que a faxina já podou. Retomar reenviaria a quem já recebeu. Nada foi enviado; só com a ordem do líder (runbook, registro de envio travado).\n");
+    }
     if ($r['parou'] === 'chave-ausente') {
         fwrite(STDERR, "$cmd: chave do token ausente depois de um envio anterior: restaure novidades.chave do backup. Nada foi enviado.\n");
     }

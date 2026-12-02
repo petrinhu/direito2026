@@ -1069,3 +1069,29 @@ teste('avisar-novidades [N-8]: registro gravado por outro processo depois do pre
     verdadeiro(in_array(d26_avisar_codigo(sprintf('%032x', 1)), $gravados, true), 'o código do aluno 1 gravado por outro processo continua no registro');
     verdadeiro(in_array(d26_avisar_codigo(sprintf('%032x', 2)), $gravados, true), 'o código do aluno 2 foi gravado');
 }, false);
+
+// ---- N-2 (CISO 3ª rev., delta f377c57): a faxina de um envio parado deixa marca, e a retomada recusa ----------
+
+teste('avisar-novidades [N-2]: envio parado há mais de 7 dias é podado; a faxina deixa marca mínima e a retomada recusa, sem reenvio', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv . '/envios-novidades', 0700, true);
+    $agora = 1_800_000_000;
+    $nome = d26_avisar_nome_registro('1.2.0.0');
+    file_put_contents($priv . '/envios-novidades/' . $nome . '.json',
+        json_encode(['codigos' => [d26_avisar_codigo(sprintf('%032x', 1))], 'fim' => null, 'versao' => '1.2.0.0', 'toque' => $agora - 8 * 86400]));
+    file_put_contents($priv . '/novidades.chave', str_repeat('c', 64));
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1), avisarConta(2)], $enviados, $pausas, ['agora' => $agora]);
+    $hash = d26_avisar_simular($base)['hash'];
+    $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual('registro-podado', $r['parou'], 'recusa a retomada da versão podada');
+    igual([], $enviados, 'nada sai, nem para quem já recebeu');
+    verdadeiro(is_file($priv . '/envios-novidades/podado-' . $nome . '.marca'), 'a faxina deixou a marca');
+    $marca = json_decode((string) file_get_contents($priv . '/envios-novidades/podado-' . $nome . '.marca'), true);
+    igual('1.2.0.0', $marca['versao'] ?? null, 'a marca traz a versão');
+    igual(1, $marca['total'] ?? null, 'e o total, sem código, uid nem e-mail');
+    naoContem('aluno1', (string) file_get_contents($priv . '/envios-novidades/podado-' . $nome . '.marca'), 'sem login');
+    $s = d26_avisar_simular($base);
+    igual(true, $s['podado'] ?? null, 'o simular mostra que a versão está podada');
+}, false);

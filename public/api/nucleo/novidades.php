@@ -280,8 +280,32 @@ function d26_novidades_faxina(string $dir, int $agora): void
     foreach (array_keys(array_diff_key($registros, d26_novidades_podar($registros, $agora))) as $nome) {
         $arq = $dir . '/' . $nome . '.json';
         if (is_file($arq) && realpath(dirname($arq)) === realpath($dir)) {
+            if (($registros[$nome]['fim'] ?? null) === null) {
+                d26_novidades_marcar_podado($dir, $nome, $registros[$nome]); // N-2: antes de apagar o envio parado
+            }
             unlink($arq);
         }
+    }
+}
+
+/**
+ * N-2: a faxina de um envio parado (fim nulo) deixa a marca mínima podado-<nome>.marca: a versão e o total de
+ * códigos, sem código, uid nem e-mail. A CLI recusa retomar essa versão (registro-podado), para não reenviar a
+ * quem já recebeu. A marca sai só com a ordem do líder (runbook, "Registro de envio travado").
+ *
+ * @param array<string, mixed> $registro
+ */
+function d26_novidades_marcar_podado(string $dir, string $nome, array $registro): void
+{
+    $marca = [
+        'versao' => is_string($registro['versao'] ?? null) ? $registro['versao'] : null,
+        'total' => count((array) ($registro['codigos'] ?? [])),
+    ];
+    $antiga = umask(0077);
+    try {
+        d26_escrever_atomico($dir . '/podado-' . $nome . '.marca', json_encode($marca, JSON_THROW_ON_ERROR));
+    } finally {
+        umask($antiga);
     }
 }
 

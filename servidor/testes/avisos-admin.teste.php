@@ -148,3 +148,19 @@ teste('EMN-SEG2 avisos: desligar uma conta já desligada pelo link não regrava 
     igual(false, avisosContaDe($a, 'ana')['avisoNovidades'] ?? 'AUSENTE', 'ana segue desligada');
     $a->parar();
 });
+
+teste('EMN-SEG2 avisos-geral: admin desativado entre a leitura da sessão e a ação NÃO liga a chave geral (401, nada gravado)', function (): void {
+    $a = Ambiente::novo(['workers' => 4]);
+    $a->semearUsuario('segundo', 'SenhaSegundo123', true, false);
+    $um = $a->entrar();
+    $dois = $a->entrar('segundo', 'SenhaSegundo123');
+    pausaLigar($a, 'usuarios-antes-agir', Ambiente::LOGIN_ADMIN);
+    $req = postSemEsperar($um, '/api/usuarios.php', ['acao' => 'avisos-geral', 'ligado' => true]);
+    pausaEsperarChegada($req, $a, 'usuarios-antes-agir');
+    igual(200, $dois->post('/api/usuarios.php', ['acao' => 'desativar', 'usuario' => Ambiente::LOGIN_ADMIN])->status, 'o segundo admin desativa o primeiro');
+    pausaSoltar($a, 'usuarios-antes-agir');
+    [$status] = postConcluir($req);
+    igual(401, $status, 'o ator já não é um admin ativo');
+    igual(false, d26_novidades_geral_ligada($a->priv), 'a chave geral não foi ligada');
+    $a->parar();
+});

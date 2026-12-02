@@ -36,15 +36,6 @@ if (!is_string($acao) || ($acao !== 'avisos-geral' && !is_string($alvo))) {
 if (!in_array($acao, ['criar', 'redefinir', 'ativar', 'desativar', 'excluir', 'revogar-aparelhos', 'email', 'desbloquear', 'avisos-geral', 'avisos-ligar', 'avisos-desligar'], true)) {
     d26_erro(400, 'acao-invalida', 'Ação desconhecida.');
 }
-// EMN-F5: chave geral do aviso de novidades. Só o admin (gate acima); trava própria do arquivo.
-if ($acao === 'avisos-geral') {
-    $ligado = $corpo['ligado'] ?? null;
-    if (!is_bool($ligado)) {
-        d26_erro(400, 'invalido', 'Informe ligado como verdadeiro ou falso.');
-    }
-    d26_novidades_geral_gravar($priv, $ligado);
-    d26_responder(200, ['ok' => true, 'ligado' => $ligado]);
-}
 // R9 (decisão do líder, 08/11/2026): a senha não passa pelo painel. Quem cria ou redefine recebe um link.
 if (in_array($acao, ['criar', 'redefinir'], true) && array_key_exists('senhaProvisoria', $corpo)) {
     d26_erro(400, 'senha-provisoria-recusada', 'O painel não define senha. Use o link de primeiro acesso.');
@@ -58,9 +49,9 @@ if (!in_array($acao, ['criar', 'email'], true) && $alvo === $conta['usuario']) {
  * Toda ação roda em d26_admin_agir: UMA mutação sob lock que revalida o ator
  * (admin, ativo, uid/versão da sessão) e recusa deixar o sistema sem admin ativo.
  */
-$agir = static function (string $acao, string $alvo, ?string $hash, ?array $convite = null, ?string $email = null, ?string &$emailLido = null, bool $confirmacaoAluno = false) use ($priv, $conta): string {
+$agir = static function (string $acao, string $alvo, ?string $hash, ?array $convite = null, ?string $email = null, ?string &$emailLido = null, bool $confirmacaoAluno = false, ?bool $geral = null) use ($priv, $conta): string {
     d26_teste_pausar('usuarios-antes-agir', (string) $conta['usuario']); // fora de lock; no-op em produção
-    $r = d26_admin_agir($priv, $conta, $acao, $alvo, $hash, $convite, $email, $emailLido, $confirmacaoAluno);
+    $r = d26_admin_agir($priv, $conta, $acao, $alvo, $hash, $convite, $email, $emailLido, $confirmacaoAluno, $geral);
     if ($r === 'ator-invalido') {
         d26_erro(401, 'sem-sessao', 'É preciso entrar para continuar.');
     }
@@ -72,6 +63,18 @@ $agir = static function (string $acao, string $alvo, ?string $hash, ?array $conv
     }
     return $r;
 };
+
+// EMN-F5 / SEG2 (5): chave geral do aviso de novidades. Passa por d26_admin_agir, que revalida o ator sob a trava
+// de usuarios.json antes de gravar a chave; o alvo não existe nesta ação.
+if ($acao === 'avisos-geral') {
+    $ligado = $corpo['ligado'] ?? null;
+    if (!is_bool($ligado)) {
+        d26_erro(400, 'invalido', 'Informe ligado como verdadeiro ou falso.');
+    }
+    $semEmail = null;
+    $agir('avisos-geral', '', null, null, null, $semEmail, false, $ligado);
+    d26_responder(200, ['ok' => true, 'ligado' => $ligado]);
+}
 
 /**
  * Link novo (CV-B1): o token nasce AQUI, fora do lock. A conta recebe só o sha256 e o prazo

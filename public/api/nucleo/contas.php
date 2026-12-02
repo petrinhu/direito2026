@@ -862,14 +862,14 @@ function d26_deixaria_sem_admin(array $antes, array $depois): bool
  * @param array<string, mixed> $ator conta lida da sessão
  * @param ?array{hash: string, expiraEm: int} $convite
  */
-function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?string $hash = null, ?array $convite = null, ?string $email = null, ?string &$emailLido = null, bool $confirmacaoAluno = false): string
+function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?string $hash = null, ?array $convite = null, ?string $email = null, ?string &$emailLido = null, bool $confirmacaoAluno = false, ?bool $geral = null): string
 {
     // $emailLido: o e-mail da conta alvo lido DENTRO do lock, só no 'redefinir' (P9: o E3 não pode ler o e-mail depois do lock).
     $emailLido = null;
     return d26_atualizar_json(
         d26_contas_arquivo($priv),
         D26_CONTAS_PADRAO,
-        static function (array &$d) use ($ator, $acao, $alvo, $hash, $convite, $email, $confirmacaoAluno, &$emailLido): string {
+        static function (array &$d) use ($priv, $ator, $acao, $alvo, $hash, $convite, $email, $confirmacaoAluno, $geral, &$emailLido): string {
             $original = $d;
             $us = array_values(array_map('d26_conta_validar', $d['usuarios'] ?? []));
             $antesUs = $us;
@@ -886,6 +886,11 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
             }
             if (!$atorOk) {
                 return 'ator-invalido';
+            }
+            if ($acao === 'avisos-geral') {
+                // SEG2 (5): a chave geral é gravada só depois de o ator passar na revalidação, sob esta trava.
+                d26_novidades_geral_gravar($priv, $geral === true);
+                return 'ok';
             }
             $i = null;
             foreach ($us as $k => $c) {

@@ -70,7 +70,7 @@ teste('teto total: envios a 24 h menos 1 s ainda contam e recusam o próximo', f
 
 teste('teto total: S1 "Esqueci a senha" recusado com o total cheio: mesma frase, nada enviado, linha envio-teto-total', function (): void {
     emailB3Com([], function (Ambiente $a, array $falso): void {
-        emailB3Semear($a, 'ana', 'ana@example.com');
+        emailB3Semear($a, 'ana', 'ana@teste.drpetrus.top');
         ttEncherTotalAmbiente($a, 100, time() - 10);
         $c = $a->cliente();
         $csrf = cvb2Campo(emb4Pagina($c)->corpo, 'csrf');

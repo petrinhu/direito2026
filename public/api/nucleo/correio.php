@@ -127,8 +127,11 @@ function d26_correio_destino_ascii(string $destino): bool
     return preg_match('/^[\x21-\x7E]+\z/', $destino) === 1;
 }
 
-/** Domínios reservados (RFC 2606/6761): os de exemplo e os TLDs de uso especial, com subdomínios. */
-const D26_DOMINIOS_RESERVADOS = ['example.com', 'example.net', 'example.org', 'test', 'example', 'invalid', 'localhost'];
+/**
+ * Domínios reservados: os de exemplo (RFC 2606), os TLDs de uso especial (RFC 6761: test, example, invalid, localhost,
+ * e o local da RFC 6762 mDNS), home.arpa (RFC 8375) e onion (RFC 7686), com subdomínios.
+ */
+const D26_DOMINIOS_RESERVADOS = ['example.com', 'example.net', 'example.org', 'test', 'example', 'invalid', 'localhost', 'local', 'home.arpa', 'onion'];
 
 /**
  * Pura. Diz se o destino cai num domínio reservado, para o servidor não enviar nem reservar o teto (ROBO-EMAIL-RESERVADO).

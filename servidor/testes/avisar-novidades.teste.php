@@ -287,7 +287,7 @@ teste('avisar-novidades: poda tira registro com fim há mais de 7 dias, mantém 
         'recente' => ['codigos' => [], 'fim' => $agora - 2 * $dia],
         'em-curso' => ['codigos' => [], 'fim' => null],
     ];
-    $mantidos = array_keys(d26_avisar_podar($registros, $agora));
+    $mantidos = array_keys(d26_novidades_podar($registros, $agora));
     igual(['limite', 'recente', 'em-curso'], $mantidos, 'poda em 7 dias');
 }, false);
 
@@ -450,7 +450,10 @@ teste('avisar-novidades [seg 4]: faxina apaga registro com fim há mais de 7 dia
     file_put_contents($priv . '/fora.json', json_encode(['codigos' => [], 'fim' => $agora - 30 * $dia]));
     $enviados = [];
     $pausas = [];
-    d26_avisar_simular(avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas, ['agora' => $agora]));
+    // SEG2 (6): a faxina roda no --enviar, não no --simular. O --enviar abaixo leva o mesmo corpo do simular.
+    $base = avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas, ['agora' => $agora]);
+    $hash = d26_avisar_simular($base)['hash'];
+    d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
     verdadeiro(!is_file("$dir/oito.json"), 'oito dias some');
     verdadeiro(is_file("$dir/seis.json"), 'seis dias fica');
     verdadeiro(is_file("$dir/curso.json"), 'sem fim fica');
@@ -588,3 +591,204 @@ teste('avisar-novidades: 1º envio sem chave cria a chave e a usa no link (I1)',
         'o link usa a chave criada no 1º envio'
     );
 }, false);
+
+// ---- EMN-SEG2 itens 2 e 11: trava por envio, releitura sob a trava e da chave geral e da preferência -----
+
+teste('avisar-novidades [seg 11a]: chave geral desligada no meio do lote para o envio (relida antes de cada envio)', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $geral = true;
+    $contas = [avisarConta(1), avisarConta(2)];
+    $base = avisarOpcoes($priv, $contas, $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    $r = d26_avisar_enviar(array_merge($base, [
+        'hashConfirmar' => $hash,
+        'lerGeral' => static function () use (&$geral): bool {
+            return $geral;
+        },
+        'enviar' => static function (array $msg) use (&$enviados, &$geral): void {
+            $enviados[] = $msg;
+            $geral = false; // a chave é desligada logo depois do 1º envio
+        },
+    ]));
+    igual(1, count($enviados), 'só o 1º sai');
+    igual('desligada', $r['parou'], 'parou pela chave geral no meio');
+}, false);
+
+teste('avisar-novidades [seg 11b]: aluno desligado no meio do lote não recebe o envio seguinte', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $prefs = ['aluno1' => true, 'aluno2' => true];
+    $contas = [avisarConta(1), avisarConta(2)];
+    $base = avisarOpcoes($priv, $contas, $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    d26_avisar_enviar(array_merge($base, [
+        'hashConfirmar' => $hash,
+        'lerPreferencia' => static function (string $login) use (&$prefs): bool {
+            return $prefs[$login] ?? false;
+        },
+        'enviar' => static function (array $msg) use (&$enviados, &$prefs): void {
+            $enviados[] = $msg;
+            $prefs['aluno2'] = false; // o aluno 2 desliga enquanto o lote ainda corre
+        },
+    ]));
+    igual(1, count($enviados), 'o aluno 2 não recebe');
+    igual('aluno1@dominio-de-teste.com', $enviados[0]['destinatario'], 'só o aluno 1');
+}, false);
+
+teste('avisar-novidades [seg 2a]: envio com a trava de outro processo ocupada recusa, sem enviar nada', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    mkdir($priv . '/envios-novidades', 0700, true);
+    $outro = fopen($priv . '/envios-novidades/' . $hash . '.lock', 'c');
+    flock($outro, LOCK_EX);
+    $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    flock($outro, LOCK_UN);
+    fclose($outro);
+    igual('trava-ocupada', $r['parou'], 'parou pela trava');
+    igual([], $enviados, 'zero envio');
+}, false);
+
+teste('avisar-novidades [seg 2b]: registro relido sob a trava: o aluno que já consta no registro não recebe de novo', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1), avisarConta(2)], $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    $dir = $priv . '/envios-novidades';
+    d26_avisar_enviar(array_merge($base, [
+        'hashConfirmar' => $hash,
+        'enviar' => static function (array $msg) use (&$enviados, $dir, $hash): void {
+            $enviados[] = $msg;
+            // outro processo que respeita a trava registra o aluno 2 durante o 1º envio
+            d26_avisar_registro_gravar($dir, $hash, ['codigos' => [d26_avisar_codigo(sprintf('%032x', 2))], 'fim' => null]);
+        },
+    ]));
+    igual(1, count($enviados), 'só o aluno 1 sai');
+    igual('aluno1@dominio-de-teste.com', $enviados[0]['destinatario'], 'destinatário certo');
+}, false);
+
+teste('avisar-novidades [seg 8c]: login do admin faz a faxina dos registros com fim há mais de 7 dias, sem o CLI', function (): void {
+    $a = Ambiente::novo();
+    $dir = $a->priv . '/envios-novidades';
+    mkdir($dir, 0700, true);
+    $agora = time();
+    file_put_contents($dir . '/antigo.json', json_encode(['codigos' => ['x'], 'fim' => $agora - 30 * 86400]));
+    file_put_contents($dir . '/recente.json', json_encode(['codigos' => ['y'], 'fim' => $agora - 86400]));
+    igual(200, $a->entrar()->get('/api/sessao.php')->status, 'o admin entra');
+    verdadeiro(!is_file($dir . '/antigo.json'), 'o registro de 30 dias saiu no login');
+    verdadeiro(is_file($dir . '/recente.json'), 'o de 1 dia fica');
+    $a->parar();
+});
+
+teste('avisar-novidades [seg 8c]: registro ilegível não derruba o login do admin (a faxina no login é best effort)', function (): void {
+    $a = Ambiente::novo();
+    $dir = $a->priv . '/envios-novidades';
+    mkdir($dir, 0700, true);
+    file_put_contents($dir . '/ruim.json', '{nao é json');
+    igual(200, $a->entrar()->get('/api/sessao.php')->status, 'o admin entra mesmo assim');
+    $a->parar();
+});
+
+teste('avisar-novidades [seg 8d]: cada envio grava as contagens fora de envios-novidades, sem e-mail nem uid, e a faxina não as apaga', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1), avisarConta(2)], $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    $arq = $priv . '/novidades-contagens.jsonl';
+    verdadeiro(is_file($arq), 'contagens gravadas fora da pasta podada');
+    $texto = (string) file_get_contents($arq);
+    igual(1, substr_count($texto, "\n"), 'uma linha por envio');
+    $linha = json_decode(trim($texto), true);
+    igual(2, $linha['enviados'] ?? null, 'quantas contas receberam');
+    igual('1.2.0.0', $linha['versao'] ?? null, 'versão');
+    igual($hash, $linha['hash'] ?? null, 'a marca do texto aprovado (o hash)');
+    igual(0, $linha['excluidos']['reservado'] ?? null, 'contagem de excluídos sai, sem endereço');
+    verdadeiro(array_key_exists('desligado', $linha['excluidos'] ?? []), 'excluídos por motivo');
+    verdadeiro(is_string($linha['data'] ?? null), 'data do envio');
+    naoContem('@', $texto, 'nenhum e-mail');
+    naoContem(sprintf('%032x', 1), $texto, 'nenhum uid');
+    d26_novidades_faxina($priv . '/envios-novidades', time() + 30 * 86400);
+    verdadeiro(is_file($arq), 'a faxina não apaga as contagens');
+}, false);
+
+teste('avisar-novidades [seg 6a]: --simular não faxina: registro de 8 dias continua no disco', function (): void {
+    $priv = dirTemporario() . '/privado';
+    $dir = $priv . '/envios-novidades';
+    mkdir($dir, 0700, true);
+    $agora = 1_800_000_000;
+    file_put_contents("$dir/oito.json", json_encode(['codigos' => [], 'fim' => $agora - 8 * 86400]));
+    $enviados = [];
+    $pausas = [];
+    d26_avisar_simular(avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas, ['agora' => $agora]));
+    verdadeiro(is_file("$dir/oito.json"), 'o simular não apaga');
+    igual([], $enviados, 'zero envio');
+}, false);
+
+teste('avisar-novidades [seg 6b]: parada pelo teto total não consome a sub-cota de 40: ela segue inteira', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $agora = 1_800_000_000;
+    for ($i = 0; $i < 100; $i++) {
+        verdadeiro(d26_limite_envio_total($priv, $agora), "preenche o total $i");
+    }
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas, ['agora' => $agora]);
+    $hash = d26_avisar_simular($base)['hash'];
+    $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual('teto-total', $r['parou'], 'parou no total');
+    for ($i = 0; $i < 40; $i++) {
+        verdadeiro(d26_avisar_reservar_subteto($priv, $agora), "sub-cota $i ainda livre");
+    }
+}, false);
+
+teste('avisar-novidades [seg 7]: falha ambígua depois do DATA (etapa dados, sem código) conta como enviada, sem reenvio', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $falhou = false;
+    $base = avisarOpcoes($priv, [avisarConta(1), avisarConta(2)], $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    $r1 = d26_avisar_enviar(array_merge($base, [
+        'hashConfirmar' => $hash,
+        'enviar' => static function (array $msg) use (&$enviados, &$falhou): void {
+            if (!$falhou) {
+                $falhou = true;
+                throw new D26EnvioFalhou('dados'); // sem código: não se sabe se o servidor aceitou a mensagem
+            }
+            $enviados[] = $msg;
+        },
+    ]));
+    igual('falha', $r1['parou'], 'o lote para na falha');
+    $r2 = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual(1, count($enviados), 'na retomada sai só o 2º');
+    igual('aluno2@dominio-de-teste.com', $enviados[0]['destinatario'], 'o 1º não é reenviado');
+    igual(1, $r2['ja'], 'o 1º consta como já enviado');
+}, false);
+
+teste('avisar-novidades [seg 8c]: a tela de entrada (acesso.php) do admin também faz a faxina no login', function (): void {
+    $a = Ambiente::novo();
+    $dir = $a->priv . '/envios-novidades';
+    mkdir($dir, 0700, true);
+    file_put_contents($dir . '/antigo.json', json_encode(['codigos' => ['x'], 'fim' => time() - 30 * 86400]));
+    $c = $a->clienteComSessao();
+    [$token, $destino] = acessoTela($c);
+    $r = acessoEnviar($c, $token, $destino, Ambiente::LOGIN_ADMIN, Ambiente::SENHA_ADMIN);
+    igual(303, $r->status, 'o admin entra pela tela de entrada');
+    verdadeiro(!is_file($dir . '/antigo.json'), 'o registro de 30 dias saiu pelo acesso.php');
+    $a->parar();
+});

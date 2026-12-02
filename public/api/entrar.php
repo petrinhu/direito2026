@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 define('D26_API', true);
 require __DIR__ . '/nucleo/inicio.php';
+require_once __DIR__ . '/nucleo/novidades.php'; // SEG2 (8c): a faxina dos 7 dias também roda no login do admin
 require_once __DIR__ . '/nucleo/telas.php'; // D26_TEXTO_BLOQUEIO (BL-B1): o 403 de conta bloqueada
 
 /**
@@ -30,6 +31,9 @@ if ($r['estado'] === 'bloqueada') {
 }
 if ($r['estado'] !== 'entrou') {
     d26_erro(401, 'credenciais', D26_FRASE_RECUSA);
+}
+if ($r['conta']['admin'] === true) {
+    d26_novidades_faxina_login($priv, time());
 }
 
 header('Clear-Site-Data: ' . D26_CLEAR_SITE_DATA);

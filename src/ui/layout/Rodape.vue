@@ -74,7 +74,7 @@ function apagar(): void {
           :src="logoOferecimento"
           width="95"
           height="53"
-          alt="Caderno de Direito"
+          alt=""
           class="rodape__logo"
         />
         <span>Caderno de Direito é um oferecimento de drpetrus.top</span>

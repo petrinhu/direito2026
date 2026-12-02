@@ -92,7 +92,7 @@ teste('novidades-correio: (c) convite novo: parágrafo verbatim, cauda de R14 pr
     $corpo = d26_correio_msg_convite('ana@example.com', 'ana', $link)['corpo'];
     contem(CONVITE_NOVO_PARAGRAFO, $corpo, 'parágrafo novo do convite');
     naoContem(CONVITE_ANTIGO_PARAGRAFO, $corpo, 'frase antiga do convite sumiu');
-    igual(true, str_ends_with($corpo, 'Não responda a este e-mail. Se você responder, a mensagem chega a quem administra o site e é tratada só para atender ao seu pedido.'), 'cauda de R14 no fim');
+    contem('Não responda a este e-mail. Se você responder, a mensagem chega a quem administra o site e é tratada só para atender ao seu pedido.' . "\n\nComo o site cuida dos seus dados:\n" . D26_ORIGEM . '/api/privacidade.php', $corpo, 'cauda de R14 seguida do bloco do aviso e do link no fim');
 });
 
 teste('novidades-correio: (d) frase do 1º envio verbatim, com o bloco do aviso quando há link', function (): void {

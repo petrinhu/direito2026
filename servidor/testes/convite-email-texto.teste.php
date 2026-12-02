@@ -40,3 +40,13 @@ teste('convite-email: C2 E4 (senha criada) não tem link e não muda', function 
     igual(0, substr_count($m['corpo'], 'convite.php'), 'sem link no aviso de senha criada');
     naoContem(CONVITE_EMAIL_FRASE_COPIA, $m['corpo'], 'sem a frase de cópia');
 });
+
+teste('convite-email: o convite leva o bloco "Como o site cuida dos seus dados:" e o link de privacidade no fim', function (): void {
+    correioCarregar();
+    $link = 'https://direito2026.drpetrus.top/api/convite.php#t=' . str_repeat('ab', 32);
+    $corpo = d26_correio_msg_convite('ana@example.com', 'ana', $link)['corpo'];
+    $bloco = "Como o site cuida dos seus dados:\n" . D26_ORIGEM . '/api/privacidade.php';
+    contem('Como o site cuida dos seus dados:', $corpo, 'convite: título do bloco do aviso');
+    contem(D26_ORIGEM . '/api/privacidade.php', $corpo, 'convite: link da página de privacidade');
+    verdadeiro(str_ends_with($corpo, "\n\n" . $bloco), 'convite: o bloco fecha a mensagem, numa linha própria, seguido do link');
+});

@@ -16,8 +16,9 @@ const PAGINA_DESCADASTRO = '/api/novidades-parar.php';
 const TEXTO_FEITO = 'Pronto. Você não vai mais receber os avisos de novidades por e-mail.';
 const TEXTO_INVALIDO = 'Este link não é válido.';
 const BOTAO_DESCADASTRO = 'Não receber mais estes avisos';
-const ROTULO_CONTA = 'Receber as novidades do site por e-mail';
-const ROTULO_PERGUNTA = 'Receber as novidades do site por e-mail';
+// As duas caixas têm o mesmo rótulo: o localizador vai pelo id de cada uma, para não casar com a outra.
+const CAIXA_CONTA = '#conta-novidades-caixa';
+const CAIXA_PERGUNTA = '#aviso-novidades-caixa';
 
 interface ContaCrua {
   readonly usuario: string;
@@ -111,11 +112,11 @@ test('depois de sair pelo link, /conta mostra a chave desligada e a pergunta pó
   await page.goto('/conta');
 
   // A tela só monta a caixa depois de ler a conta ("Carregando…" antes), então a asserção espera o estado real.
-  await expect(page.getByRole('checkbox', { name: ROTULO_CONTA })).not.toBeChecked();
+  await expect(page.locator(CAIXA_CONTA)).not.toBeChecked();
   // A pergunta é decidida pelo mesmo login. Quem saiu pelo link recebe a marca "pergunta respondida" sem a tela:
   // espera a marca (sinal de que o componente rodou) antes de afirmar que a pergunta não apareceu.
   await expect.poll(() => contaNoPrivado(login).avisoPerguntadoEm !== undefined).toBe(true);
-  await expect(page.getByRole('checkbox', { name: ROTULO_PERGUNTA })).toHaveCount(0);
+  await expect(page.locator(CAIXA_PERGUNTA)).toHaveCount(0);
   expect(avisoLigado(login)).toBe(false);
 });
 
@@ -124,8 +125,8 @@ test('controle: conta que não saiu vê a chave ligada e a pergunta pós-login',
   await entrarNoApp(page, CONTA_ANA_PAULA);
   await page.goto('/conta');
 
-  await expect(page.getByRole('checkbox', { name: ROTULO_CONTA })).toBeChecked();
-  await expect(page.getByRole('checkbox', { name: ROTULO_PERGUNTA })).toBeVisible();
+  await expect(page.locator(CAIXA_CONTA)).toBeChecked();
+  await expect(page.locator(CAIXA_PERGUNTA)).toBeVisible();
 });
 
 test('POST de descadastro sem cookie de sessão (one-click, RFC 8058) desliga o aviso', async ({

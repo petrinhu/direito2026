@@ -152,3 +152,23 @@ teste('privacidade: [texto v2, item 14] sem encarregado designado, o canal é o 
     $encarregado = strpos($corpo, '<p>Não há encarregado designado; o canal é o contato acima.</p>');
     verdadeiro(is_int($contato) && is_int($encarregado) && $encarregado > $contato, 'item 14: a frase do encarregado vem depois da linha do contato');
 });
+
+// Decisões do líder de 02/12/2026 (EMN-PRIV3): I-4 aprovado ("o aviso cita o registro") e os menores (1) e (4).
+// Um teste por ponto, como no texto versão 2. O comportamento vem do código do I-4 (novidades.php): cada mudança
+// da escolha grava código (sha256 do uid), data, caminho e escolha; a linha da conta viva não sai; a exclusão
+// apaga as linhas da conta e deixa a marca "excluida", que a faxina apaga só depois de 7 dias.
+
+teste('privacidade: [I-4] cita o registro de descadastros: o que guarda, sem e-mail, e o prazo igual ao da conta', function (): void {
+    $corpo = pv_pagina_teste();
+    contem('<p><strong>Registro de descadastros.</strong> Cada vez que você escolhe receber ou não os avisos de novidades, o site anota um código da sua conta, a data, por qual caminho e qual foi a escolha.', $corpo, 'I-4: o que cada anotação do registro guarda');
+    contem('O código é feito a partir do número interno da conta, nunca do e-mail nem do usuário, e o registro não guarda o seu e-mail.', $corpo, 'I-4: o código não vem do e-mail nem do usuário');
+    contem('Ele serve para que a sua saída continue valendo mesmo que o site precise voltar a uma cópia de segurança. Essas anotações ficam enquanto a conta existir.', $corpo, 'I-4: para que serve e o prazo, o mesmo da conta');
+    $guarda = strpos($corpo, '<h2>O que o site guarda, para quê e por quanto tempo</h2>');
+    $registro = strpos($corpo, '<strong>Registro de descadastros.</strong>');
+    $base = strpos($corpo, '<h2>Por que o site pode usar esses dados</h2>');
+    verdadeiro(is_int($guarda) && is_int($registro) && is_int($base) && $guarda < $registro && $registro < $base, 'I-4: o registro fica na seção do que o site guarda');
+});
+
+teste('privacidade: [I-4] na exclusão, as anotações da conta saem e fica só a marca de conta excluída, por 7 dias', function (): void {
+    contem('Quando a conta é excluída, as anotações dela são apagadas, e fica só uma marca de conta excluída, com o código e a data. Essa marca serve para a conta excluída não voltar com uma cópia de segurança e fica 7 dias, o mesmo prazo das cópias de segurança.</p>', pv_pagina_teste(), 'I-4: a exclusão apaga as anotações e a marca fica 7 dias');
+});

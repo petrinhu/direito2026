@@ -67,4 +67,13 @@ $arqTentativas = $priv . '/tentativas.json';
 file_put_contents($arqTentativas, '{"u":[],"ip":[],"c":[]}');
 chmod($arqTentativas, 0600);
 
+// Chave do token do aviso de novidades (EMN-F7a): a mesma função de produção do CLI e do admin.
+// Assim o teste não depende de outro spec ter rodado antes para a chave existir.
+define('D26_API', true);
+$raiz = dirname(__DIR__, 3);
+foreach (['config.php', 'armazenamento.php', 'respostas.php', 'contas.php', 'novidades.php'] as $arquivo) {
+    require_once $raiz . '/public/api/nucleo/' . $arquivo;
+}
+d26_novidades_chave_criar($priv);
+
 echo "semear: contas=" . count($usuarios) . "\n";

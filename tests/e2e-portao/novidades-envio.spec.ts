@@ -19,6 +19,7 @@ const EMAIL_ALUNO = 'comum-sintetico@teste.drpetrus.top';
 const ARQUIVO_GERAL = join(PRIVADO, 'avisos-novidades.json');
 const PASTA_ENVIOS = join(PRIVADO, 'envios-novidades');
 const ARQUIVO_CHAVE = join(PRIVADO, 'novidades.chave');
+const ARQUIVO_CONTAGENS = join(PRIVADO, 'novidades-contagens.jsonl');
 const LINHA_PRIVACIDADE =
   'Como o site cuida dos seus dados:\nhttps://direito2026.drpetrus.top/api/privacidade.php';
 const ROTULO_PERGUNTA = 'Receber as novidades do site por e-mail';
@@ -68,7 +69,9 @@ function semearEmails(): void {
 /** Zera o estado do aviso (chave geral, chave do token, registros de envio), sob a guarda do ambiente. */
 function zerarAviso(): void {
   garantirAmbienteSeguro();
-  for (const alvo of [ARQUIVO_GERAL, ARQUIVO_CHAVE]) rmSync(alvo, { force: true });
+  // contagens: a CLI grava uma linha por envio; sem zerar, a guarda do I-3 (chave ausente com rastro) recusa no 2º projeto
+  for (const alvo of [ARQUIVO_GERAL, ARQUIVO_CHAVE, ARQUIVO_CONTAGENS])
+    rmSync(alvo, { force: true });
   rmSync(PASTA_ENVIOS, { recursive: true, force: true });
 }
 

@@ -7,7 +7,7 @@ import { CHAVE_AVISOS_NOVIDADES, type ClienteAvisosNovidades } from '@/app/restr
 import { TEXTOS_AVISO_NOVIDADES } from '@/ui/area-restrita/textosAvisoNovidades';
 
 /**
- * EMN-F4: a chave "Receber e-mail de novidades" fica em /conta, com rótulo associado e lê o estado da
+ * EMN-F4: a chave "Receber as novidades do site por e-mail" fica em /conta, com rótulo associado e lê o estado da
  * própria conta. Desligar grava no servidor; se a gravação falha, a caixa volta ao estado anterior.
  */
 function apiFalsa(sobrescrever: Partial<ClienteAvisosNovidades> = {}): ClienteAvisosNovidades {

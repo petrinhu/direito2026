@@ -3,7 +3,7 @@
  * da EMN-F0 (/var/tmp/em-b/f0/textos.md) forem ratificados pelo líder.
  */
 export const TEXTOS_AVISO_NOVIDADES = {
-  rotuloConta: 'Receber e-mail de novidades',
+  rotuloConta: 'Receber as novidades do site por e-mail',
   ajudaConta: 'Você pode mudar isso quando quiser. Todo e-mail traz um link para parar de receber.',
   tituloPergunta: 'Avisos de novidades por e-mail',
   explicacaoPergunta:

@@ -436,6 +436,7 @@ teste('avisar-novidades [seg 2]: falha no 2º envio não grava o código dele; n
 teste('avisar-novidades [seg 3]: registro em curso de OUTRA versão não recusa --enviar (a versão nova segue)', function (): void {
     $priv = dirTemporario() . '/privado';
     mkdir($priv . '/envios-novidades', 0700, true);
+    file_put_contents($priv . '/novidades.chave', str_repeat('c', 64)); // depois do 1º envio a chave sempre existe
     $agora = 1_800_000_000;
     file_put_contents($priv . '/envios-novidades/' . str_repeat('a', 64) . '.json',
         json_encode(['codigos' => [d26_avisar_codigo(sprintf('%032x', 1))], 'fim' => null, 'versao' => '1.1.0.0', 'toque' => $agora - 60]));
@@ -451,6 +452,7 @@ teste('avisar-novidades [seg 3]: registro em curso de OUTRA versão não recusa 
 teste('avisar-novidades [B-1]: registro em curso da MESMA versão (nome por versão) é RETOMADO, não recusado: quem consta não recebe', function (): void {
     $priv = dirTemporario() . '/privado';
     mkdir($priv . '/envios-novidades', 0700, true);
+    file_put_contents($priv . '/novidades.chave', str_repeat('c', 64)); // depois do 1º envio a chave sempre existe
     $agora = 1_800_000_000;
     file_put_contents($priv . '/envios-novidades/' . d26_avisar_nome_registro('1.2.0.0') . '.json',
         json_encode(['codigos' => [d26_avisar_codigo(sprintf('%032x', 1))], 'fim' => null, 'versao' => '1.2.0.0', 'toque' => $agora - 60]));
@@ -963,4 +965,46 @@ teste('avisar-novidades [M-1]: chave geral desligada dentro da pausa de 60 s: o 
     igual([60], $pausas, 'a pausa aconteceu antes da releitura');
     $cotas = json_decode((string) file_get_contents(d26_limite_arquivo($priv)), true);
     igual(20, count($cotas['e'][d26_limite_chave_envio('novidades')]['f'] ?? []), 'o 21º não consumiu a sub-cota');
+}, false);
+
+// ---- I-3 (CISO 2ª rev., 01/12): o CLI não cria a chave do token depois de um envio anterior ----------------
+
+teste('avisar-novidades [I-3]: chave ausente com envio anterior (ultimo.json) recusa e NÃO cria a chave', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv . '/envios-novidades', 0700, true);
+    file_put_contents($priv . '/envios-novidades/ultimo.json', json_encode(['versao' => '1.1.0.0', 'hash' => str_repeat('b', 64)]));
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual('chave-ausente', $r['parou'], 'recusa: chave ausente depois do 1º envio');
+    igual([], $enviados, 'zero envio');
+    verdadeiro(!is_file($priv . '/novidades.chave'), 'a chave não foi criada em silêncio');
+}, false);
+
+teste('avisar-novidades [I-3]: chave ausente com linha de contagens de envio anterior também recusa e não cria', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv . '/envios-novidades', 0700, true);
+    // a faxina tira registro com fim há mais de 7 dias; a linha de contagens sobrevive e também é rastro
+    file_put_contents($priv . '/novidades-contagens.jsonl', json_encode(['versao' => '1.1.0.0', 'enviados' => 3]) . "\n");
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual('chave-ausente', $r['parou'], 'recusa');
+    verdadeiro(!is_file($priv . '/novidades.chave'), 'não criou a chave');
+}, false);
+
+teste('avisar-novidades [I-3]: 1º envio de verdade, sem nenhum rastro e sem chave, cria a chave (o caso K1 de hoje segue)', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual(null, $r['parou'], 'envia');
+    verdadeiro(is_file($priv . '/novidades.chave'), 'a chave nasce no 1º envio');
 }, false);

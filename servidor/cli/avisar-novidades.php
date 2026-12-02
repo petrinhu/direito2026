@@ -306,6 +306,12 @@ function d26_avisar_enviar(array $o): array
         $res['parou'] = 'hash';
         return $res;
     }
+    // I-3 (K1=2): a chave do token só nasce no 1º envio. Sem a chave, mas com rastro de envio anterior (ultimo.json,
+    // registro ou contagens), recusa e não cria: uma chave nova daria 400 em todo link já entregue (art. 18, § 2º).
+    if (!is_file(d26_novidades_chave_arquivo($o['priv'])) && d26_avisar_ha_envio_anterior($o['priv'])) {
+        $res['parou'] = 'chave-ausente';
+        return $res;
+    }
     // I1: o endpoint público só LÊ a chave. Quem a cria antes do 1º envio é este CLI, explicitamente.
     d26_novidades_chave_criar($o['priv']);
     $somente = $o['somenteAdmin'];
@@ -338,6 +344,15 @@ function d26_avisar_enviar(array $o): array
             fclose($trava);
         }
     }
+}
+
+/** Há rastro de envio anterior no privado: ultimo.json, algum registro em envios-novidades ou a linha de contagens. */
+function d26_avisar_ha_envio_anterior(string $priv): bool
+{
+    $dir = $priv . '/' . D26_NOVIDADES_DIRETORIO;
+    return is_file($dir . '/' . D26_NOVIDADES_ULTIMO)
+        || (glob($dir . '/*.json') ?: []) !== []
+        || is_file($priv . '/novidades-contagens.jsonl');
 }
 
 /** Uma linha JSON por envio, em PRIV/novidades-contagens.jsonl (modo 600, fora de envios-novidades). Só contagens. */
@@ -589,6 +604,9 @@ function d26_avisar_principal(array $argv): int
         return 0;
     }
     echo "parou: {$r['parou']}\n";
+    if ($r['parou'] === 'chave-ausente') {
+        fwrite(STDERR, "$cmd: chave do token ausente depois de um envio anterior: restaure novidades.chave do backup. Nada foi enviado.\n");
+    }
     return in_array($r['parou'], ['teto-sub', 'teto-total'], true) ? 2 : 1;
 }
 

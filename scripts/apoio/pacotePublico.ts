@@ -10,6 +10,7 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { NOME_ARQUIVO_TITULAR } from './titularPacote';
 
 /** Regra de passagem direta dos endpoints da API, como texto de RewriteRule. */
 const PASSAGEM_API = '^api/[a-z0-9/-]+\\.php$';
@@ -57,7 +58,11 @@ export const MANIFESTO_APP = 'manifesto.json';
 export const VERSAO_PUBLICADA = 'versao.json';
 
 /** Arquivos do app que o separador escreve por conta própria: nunca vêm do dist. */
-export const GERADOS_NO_APP: readonly string[] = [MANIFESTO_APP, VERSAO_PUBLICADA];
+export const GERADOS_NO_APP: readonly string[] = [
+  MANIFESTO_APP,
+  VERSAO_PUBLICADA,
+  NOME_ARQUIVO_TITULAR
+];
 
 /** O app precisa ter estes na saída (o separador confere a listagem gravada). */
 export const OBRIGATORIOS_APP: readonly string[] = ['index.html', VERSAO_PUBLICADA];

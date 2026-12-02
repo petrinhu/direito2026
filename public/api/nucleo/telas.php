@@ -158,6 +158,9 @@ const D26_ESQUECI_ERRO_VAZIO = 'Escreva o seu usuário ou e-mail.';
 /** Link "Esqueci a senha" (texto do líder, pedido de 08/11/2026): na entrada e nas telas M1 e M3. */
 const D26_TELA_LINK_ESQUECI = '<p><a href="/api/esqueci.php">Esqueci a senha</a></p>';
 
+/** Link "Privacidade" da entrada (EMN-F8), logo abaixo de "Esqueci a senha". A página é pública, sem login. */
+const D26_TELA_LINK_PRIVACIDADE = '<p><a href="/api/privacidade.php">Privacidade</a></p>';
+
 /**
  * Página "Esqueci a senha" (8.1.3): usuário ou e-mail, CSRF do cookie pré (G8) e "Voltar para a entrada". Sem
  * script. Com $erro, a mensagem vai em role="alert" e repetida no título (como nas outras telas).
@@ -227,7 +230,7 @@ function d26_tela_entrada(string $token, string $destino, ?string $erro = null, 
         . '<input type="hidden" name="csrf" value="' . d26_tela_e($token) . '">'
         . '<input type="hidden" name="destino" value="' . d26_tela_e($destino) . '">'
         . '<button type="submit">Entrar</button>'
-        . '</form>' . D26_TELA_LINK_ESQUECI, false, d26_tela_aviso_legal());
+        . '</form>' . D26_TELA_LINK_ESQUECI . D26_TELA_LINK_PRIVACIDADE, false, d26_tela_aviso_legal());
 }
 
 /**

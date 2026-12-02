@@ -96,6 +96,13 @@ describe('Rodape', () => {
     expect(repositorio.lerTema()).toBeUndefined();
   });
 
+  it('tem um link "Privacidade" para a página pública de privacidade (EMN-F8)', () => {
+    const wrapper = mount(Rodape, { props: montarProps() });
+    const link = wrapper.findAll('a').find((a) => a.text() === 'Privacidade');
+    expect(link).toBeDefined();
+    expect(link?.attributes('href')).toBe('/api/privacidade.php');
+  });
+
   it('o titular vem da fonte única e aparece como link mailto para o contato, sem outro nome na tela', () => {
     const wrapper = mount(Rodape, { props: montarProps() });
     const autor = wrapper.find('a.rodape__autor');

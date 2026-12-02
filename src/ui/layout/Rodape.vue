@@ -88,6 +88,7 @@ function apagar(): void {
       >{{ partesDireitos.depois }}
     </p>
     <p>Material de estudo sem valor oficial.</p>
+    <p><a href="/api/privacidade.php">Privacidade</a></p>
     <p>
       O progresso fica salvo neste navegador.
       <button type="button" class="rodape__apagar" @click="apagar">

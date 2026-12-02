@@ -296,12 +296,21 @@ function d26_novidades_faxina_excluidas(string $priv, int $agora): void
     });
 }
 
-/** Acrescenta uma linha ao registro de mudanças (modo 600, só acréscimo). Falha lança D26Indisponivel. */
-function d26_aviso_acrescentar(string $priv, string $linha): void
+/**
+ * Arquivo do log de auditoria das ações de aviso do admin (EMN-AUD). Só acréscimo, modo 600, dentro do privado.
+ * Nunca guarda IP: quem chama grava só quem agiu, o quê e quando (d26_avisos_admin_registrar).
+ */
+const D26_AVISOS_ADMIN_REGISTRO = 'avisos-admin.jsonl';
+
+/**
+ * Acrescenta uma linha ao registro de mudanças (modo 600, só acréscimo). Falha lança D26Indisponivel.
+ * $arquivo é o nome dentro do privado; por padrão, o registro de descadastros.
+ */
+function d26_aviso_acrescentar(string $priv, string $linha, string $arquivo = D26_DESCADASTROS_REGISTRO): void
 {
     $antiga = umask(0077);
     try {
-        $h = @fopen($priv . '/' . D26_DESCADASTROS_REGISTRO, 'ab');
+        $h = @fopen($priv . '/' . $arquivo, 'ab');
         if ($h === false) {
             throw new D26Indisponivel('falha ao abrir o registro de mudanças do aviso');
         }
@@ -331,6 +340,18 @@ function d26_novidades_geral_gravar(string $priv, bool $ligado): void
     } finally {
         d26_destravar($trava);
     }
+}
+
+/**
+ * Log de auditoria de uma ação de aviso do admin (EMN-AUD): quem agiu (login do admin), o quê (ação, alvo e estado
+ * novo) e quando. NUNCA o IP do cliente: esta função não recebe IP, e o log não tem campo para ele.
+ */
+function d26_avisos_admin_registrar(string $priv, string $quem, string $acao, ?string $alvo, bool $ligado): void
+{
+    d26_aviso_acrescentar($priv, json_encode(
+        ['quem' => $quem, 'quando' => gmdate('c'), 'acao' => $acao, 'alvo' => $alvo, 'ligado' => $ligado],
+        JSON_THROW_ON_ERROR
+    ) . "\n", D26_AVISOS_ADMIN_REGISTRO);
 }
 
 const D26_NOVIDADES_REGISTRO_S = 7 * 86400;

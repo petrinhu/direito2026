@@ -164,3 +164,37 @@ teste('EMN-SEG2 avisos-geral: admin desativado entre a leitura da sessão e a a�
     igual(false, d26_novidades_geral_ligada($a->priv), 'a chave geral não foi ligada');
     $a->parar();
 });
+
+/** Linhas do log de auditoria das ações de aviso do admin (avisos-admin.jsonl, sem IP). */
+function avisosLogLinhas(Ambiente $a): array
+{
+    $arq = $a->priv . '/avisos-admin.jsonl';
+    if (!is_file($arq)) {
+        return [];
+    }
+    return array_values(array_filter(explode("\n", (string) file_get_contents($arq)), static fn (string $l): bool => $l !== ''));
+}
+
+teste('EMN-AUD avisos: cada ação de aviso do admin grava quem, o quê e quando, sem nenhum IP no log', function (): void {
+    $a = avisosAmbiente('conta');
+    $admin = $a->entrar();
+    igual(200, $admin->post('/api/usuarios.php', ['acao' => 'avisos-geral', 'ligado' => true])->status, 'ligar a chave geral');
+    igual(200, $admin->post('/api/usuarios.php', ['acao' => 'avisos-ligar', 'usuario' => 'ana', 'confirmacaoAlunoPediu' => true])->status, 'religar ana');
+    igual(200, $admin->post('/api/usuarios.php', ['acao' => 'avisos-desligar', 'usuario' => 'ana'])->status, 'desligar ana');
+
+    $linhas = avisosLogLinhas($a);
+    igual(3, count($linhas), 'uma linha por ação de aviso');
+    $dados = array_map(static fn (string $l): array => json_decode($l, true, 512, JSON_THROW_ON_ERROR), $linhas);
+    foreach ($dados as $d) {
+        igual(Ambiente::LOGIN_ADMIN, $d['quem'] ?? null, 'quem é o admin que agiu');
+        verdadeiro(is_string($d['quando'] ?? null) && strtotime($d['quando']) !== false, 'quando é data legível');
+    }
+    igual(['avisos-geral', 'avisos-ligar', 'avisos-desligar'], array_column($dados, 'acao'), 'o quê: ação, na ordem');
+    igual([true, true, false], array_column($dados, 'ligado'), 'o quê: estado novo');
+    igual('ana', $dados[1]['alvo'] ?? null, 'o alvo da religação');
+
+    $bruto = (string) file_get_contents($a->priv . '/avisos-admin.jsonl');
+    verdadeiro(strpos($bruto, '127.0.0.1') === false && strpos($bruto, '::1') === false, 'o IP do cliente de teste não aparece no log');
+    verdadeiro(preg_match('/\b\d{1,3}(\.\d{1,3}){3}\b/', $bruto) === 0, 'nenhum endereço IPv4 no log');
+    $a->parar();
+});

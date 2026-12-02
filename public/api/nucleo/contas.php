@@ -896,6 +896,7 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
             }
             if ($acao === 'avisos-geral') {
                 // SEG2 (5): a chave geral é gravada só depois de o ator passar na revalidação, sob esta trava.
+                d26_avisos_admin_registrar($priv, (string) $ator['usuario'], 'avisos-geral', null, $geral === true);
                 d26_novidades_geral_gravar($priv, $geral === true);
                 return 'ok';
             }
@@ -1001,6 +1002,10 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
             if (d26_deixaria_sem_admin($antesUs, $us)) {
                 $d = $original;
                 return 'ultimo-admin';
+            }
+            if (in_array($acao, ['avisos-ligar', 'avisos-desligar'], true)) {
+                // EMN-AUD: log de auditoria da ação do admin, sem IP (quem, o quê, quando).
+                d26_avisos_admin_registrar($priv, (string) $ator['usuario'], $acao, $alvo, $acao === 'avisos-ligar');
             }
             $d['usuarios'] = $us;
             return 'ok';

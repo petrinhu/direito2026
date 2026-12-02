@@ -41,6 +41,14 @@ describe('PerguntaAvisoNovidades', () => {
     expect(document.activeElement).toBe(caixa);
   });
 
+  it('é um bloco comum da página, não um diálogo: nada de role dialog nem aria-modal', async () => {
+    const w = montar(apiFalsa());
+    await flushPromises();
+    const bloco = w.get('section.aviso-novidades');
+    expect(bloco.attributes('role')).toBeUndefined();
+    expect(bloco.attributes('aria-modal')).toBeUndefined();
+  });
+
   it('não aparece quando a conta já foi perguntada (segundo login)', async () => {
     const w = montar(apiFalsa({ ler: async () => ({ avisoNovidades: true, perguntado: true }) }));
     await flushPromises();

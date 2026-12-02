@@ -87,16 +87,29 @@ async function confirmar(): Promise<void> {
 </template>
 
 <style scoped>
+/* Bloco no fluxo do <main>, no início do conteúdo: rola com a página, sem position fixed nem sticky.
+   Mesmos tokens e pares de cor do AvisoArmazenamento (contraste AA já verificado). */
 .aviso-novidades {
-  position: fixed;
-  inset-inline: 0;
-  inset-block-end: 0;
-  z-index: 50;
-  display: grid;
-  gap: 0.75rem;
-  padding: 1rem;
-  background: var(--cor-fundo, #fff);
-  border-block-start: 2px solid currentColor;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--esp-3, 0.75rem);
+  margin: var(--esp-4, 1rem) 0;
+  padding: var(--esp-4, 1rem) var(--esp-5, 1.5rem);
+  border-radius: var(--raio-md, 10px);
+  border: 1px solid var(--cor-borda-forte, #c3bca4);
+  background: var(--cor-fundo-elevado, #fff);
+  color: var(--cor-texto, #1c1c1c);
+  box-shadow: var(--sombra-elevada, 0 8px 24px rgba(13, 36, 64, 0.12));
+}
+.aviso-novidades__titulo {
+  margin: 0;
+  font-size: var(--escala-md, 1.125rem);
+}
+.aviso-novidades__texto {
+  margin: 0;
+  font-size: var(--escala-sm, 0.9375rem);
+  line-height: 1.5;
 }
 .aviso-novidades__linha {
   display: flex;
@@ -117,7 +130,15 @@ async function confirmar(): Promise<void> {
   min-block-size: 44px;
   min-inline-size: 44px;
   justify-self: start;
-  padding-inline: 1rem;
+  padding: var(--esp-2, 0.5rem) var(--esp-5, 1.5rem);
+  border: none;
+  border-radius: var(--raio-md, 10px);
+  /* Mesmo par do botão primário do AvisoArmazenamento. */
+  background: var(--cor-primaria, #163a5f);
+  color: var(--cor-texto-invertido, #faf9f5);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }
 .aviso-novidades__caixa:focus-visible,
 .aviso-novidades__botao:focus-visible {

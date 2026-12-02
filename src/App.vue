@@ -67,11 +67,12 @@ function aoBuscar(termo: string): void {
     @buscar="aoBuscar"
     @sair="sessao?.sair()"
   >
+    <!-- Pergunta única de novidades por e-mail (EMN-F4): bloco no início do conteúdo, depois do login e só
+         uma vez por conta. Dentro do main e antes da rota: nunca cobre a barra, o menu nem o foco. -->
+    <PerguntaAvisoNovidades v-if="usuario !== ''" />
     <router-view />
   </LayoutBase>
   <audio ref="audioRadio" preload="none" hidden />
-  <!-- Pergunta única de novidades por e-mail (EMN-F4): só depois do login e só uma vez por conta. -->
-  <PerguntaAvisoNovidades v-if="usuario !== ''" />
   <!-- Faixa fixa logo abaixo do cabeçalho (ratificado pelo líder, 46g). Só aparece algo depois do login:
        o controlador só consulta com usuário, e sem versão nova ou variante de sessão a faixa fica vazia. -->
   <!-- Sem usuário a faixa segue montada: a variante "Sua sessão terminou" (D-F12-2) depende dela. -->

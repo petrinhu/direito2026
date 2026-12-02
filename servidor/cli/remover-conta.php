@@ -31,7 +31,7 @@ require __DIR__ . '/apoio/admin.php';
 
 $cmd = 'remover-conta';
 d26_cli_protegido($cmd);
-d26_cli_carregar_nucleo($cmd, ['config', 'armazenamento', 'contas', 'presenca']);
+d26_cli_carregar_nucleo($cmd, ['config', 'armazenamento', 'contas', 'presenca', 'novidades']);
 
 [$pos] = d26_cli_separar($cmd, array_slice($argv, 1), []);
 if (count($pos) !== 2) {

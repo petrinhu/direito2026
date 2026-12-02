@@ -32,13 +32,14 @@ if (!is_bool($ligado)) {
 $pergunta = ($corpo['pergunta'] ?? false) === true;
 $caminho = $pergunta ? 'pergunta' : 'conta';
 $efetivo = $ligado;
-$status = d26_contas_mutar($priv, (string) $conta['usuario'], static function (array &$c) use ($ligado, $pergunta, $caminho, &$efetivo): string {
+$status = d26_contas_mutar($priv, (string) $conta['usuario'], static function (array &$c) use ($priv, $ligado, $pergunta, $caminho, &$efetivo): string {
     // Com a pergunta, ligado:true não religa quem já saiu pelo link: a caixa pode ter ficado marcada na tela aberta.
     if ($pergunta && $ligado && ($c['avisoNovidades'] ?? true) === false) {
         $efetivo = false;
     } else {
         $c['avisoNovidades'] = $ligado;
         $c['avisoMudanca'] = d26_aviso_mudanca_nova($caminho);
+        d26_aviso_registrar($priv, $c, $ligado, $caminho);
     }
     if ($pergunta) {
         $c['avisoPerguntadoEm'] = gmdate('c');

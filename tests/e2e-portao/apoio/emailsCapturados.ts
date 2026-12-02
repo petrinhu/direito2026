@@ -21,6 +21,8 @@ export interface EmailCapturado {
   readonly corpo: string;
   /** Valor do cabeçalho Content-Transfer-Encoding, em minúsculas. */
   readonly codificacao: string;
+  /** Bloco de cabeçalhos bruto, com LF (ex.: List-Unsubscribe). Não traz o corpo. */
+  readonly cabecalhos: string;
 }
 
 export interface FiltroDeEmail {
@@ -100,7 +102,8 @@ export function lerEmail(arquivo: string): EmailCapturado | undefined {
     destinatario: enderecoDe(bruto, 'RCPT TO'),
     assunto: decodificarAssunto(cabecalho('Subject')),
     corpo: corpo.replace(/\r\n/g, '\n').replace(/\n+$/, ''),
-    codificacao
+    codificacao,
+    cabecalhos: cabecalhos.replace(/\r\n/g, '\n')
   };
 }
 

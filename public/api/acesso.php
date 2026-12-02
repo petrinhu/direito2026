@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 define('D26_API', true);
 require __DIR__ . '/nucleo/inicio.php';
+require_once __DIR__ . '/nucleo/novidades.php'; // SEG2 (8c): a faxina dos 7 dias também roda no login do admin
 require_once __DIR__ . '/nucleo/portao.php';
 
 /**
@@ -30,6 +31,9 @@ $senha = is_string($_POST['senha'] ?? null) ? $_POST['senha'] : '';
 
 $r = d26_login_executar($priv, $usuario, $senha);
 if ($r['estado'] === 'entrou') {
+    if ($r['conta']['admin'] === true) {
+        d26_novidades_faxina_login($priv, time());
+    }
     d26_portao_vazio(303, ['Location' => $destino, 'Clear-Site-Data' => D26_CLEAR_SITE_DATA]);
 }
 

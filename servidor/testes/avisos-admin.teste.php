@@ -136,3 +136,31 @@ teste('EMN-F5 avisos: religar quem respondeu "não" na pergunta (caminho pergunt
     igual(200, $a->entrar()->post('/api/usuarios.php', ['acao' => 'avisos-ligar', 'usuario' => 'ana', 'confirmacaoAlunoPediu' => true])->status, 'com confirmação religa');
     $a->parar();
 });
+
+teste('EMN-SEG2 avisos: desligar uma conta já desligada pelo link não regrava o caminho (link, desligar, ligar sem confirmação dá aluno-saiu-sozinho)', function (): void {
+    $a = avisosAmbiente('link');
+    $admin = $a->entrar();
+    igual(200, $admin->post('/api/usuarios.php', ['acao' => 'avisos-desligar', 'usuario' => 'ana'])->status, 'desligar a conta já desligada');
+    igual('link', avisosContaDe($a, 'ana')['avisoMudanca']['caminho'] ?? 'AUSENTE', 'o caminho link continua gravado');
+    $r = $admin->post('/api/usuarios.php', ['acao' => 'avisos-ligar', 'usuario' => 'ana']);
+    igual(409, $r->status, 'religar sem confirmação recusa');
+    igual('aluno-saiu-sozinho', $r->json()['erro'] ?? 'AUSENTE', 'código aluno-saiu-sozinho');
+    igual(false, avisosContaDe($a, 'ana')['avisoNovidades'] ?? 'AUSENTE', 'ana segue desligada');
+    $a->parar();
+});
+
+teste('EMN-SEG2 avisos-geral: admin desativado entre a leitura da sessão e a ação NÃO liga a chave geral (401, nada gravado)', function (): void {
+    $a = Ambiente::novo(['workers' => 4]);
+    $a->semearUsuario('segundo', 'SenhaSegundo123', true, false);
+    $um = $a->entrar();
+    $dois = $a->entrar('segundo', 'SenhaSegundo123');
+    pausaLigar($a, 'usuarios-antes-agir', Ambiente::LOGIN_ADMIN);
+    $req = postSemEsperar($um, '/api/usuarios.php', ['acao' => 'avisos-geral', 'ligado' => true]);
+    pausaEsperarChegada($req, $a, 'usuarios-antes-agir');
+    igual(200, $dois->post('/api/usuarios.php', ['acao' => 'desativar', 'usuario' => Ambiente::LOGIN_ADMIN])->status, 'o segundo admin desativa o primeiro');
+    pausaSoltar($a, 'usuarios-antes-agir');
+    [$status] = postConcluir($req);
+    igual(401, $status, 'o ator já não é um admin ativo');
+    igual(false, d26_novidades_geral_ligada($a->priv), 'a chave geral não foi ligada');
+    $a->parar();
+});

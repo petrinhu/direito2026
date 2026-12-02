@@ -41,10 +41,7 @@ $priv = d26_cli_privado($cmd, $pos[0]);
 $login = $pos[1];
 d26_cli_login($cmd, $login);
 
-$status = d26_admin_cli_remover($priv, $login);
-if ($status === 'ok') {
-    d26_presenca_apagar($priv, $login, null); // ADM-F3: a presença da conta removida sai junto
-}
+$status = d26_admin_cli_remover($priv, $login); // N-10: a presença da conta removida sai na limpeza, antes da remoção
 match ($status) {
     'ok' => print("Conta removida: $login.\n"),
     'nao-encontrado' => d26_cli_falha($cmd, 'conta não encontrada; nada foi alterado'),

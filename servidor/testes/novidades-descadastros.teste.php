@@ -372,6 +372,106 @@ teste('EMN-R-USU [I-4] (N-6): falha ao gravar o usuarios.json na exclusão não 
     apagarArvore($dir);
 }, false);
 
+// ---- N-10 (CISO 4ª rev.): a limpeza da exclusão (registro, log do admin e presença) roda ANTES de a conta sair do
+// usuarios.json. Falha na limpeza devolve erro e deixa conta, registro e presença como estavam; repetir a exclusão
+// refaz tudo e não deixa resíduo. Três caminhos: rota de contas, painel do admin e CLI remover-conta.
+
+/** Cenário N-10: ana com linhas de mudança, uma linha do log do admin com ela como alvo, e a presença dela. @return array{string, string, string} [dir, priv, código de ana] */
+function n10Cenario(): array
+{
+    [$dir, $priv] = rusuPriv(['petrus' => ['admin' => true], 'ana' => [], 'bia' => []]);
+    require_once RAIZ_REPO . '/public/api/nucleo/presenca-arquivo.php';
+    d26_novidades_preferencia($priv, 'ana', false, 'link');
+    d26_novidades_preferencia($priv, 'bia', false, 'link');
+    d26_admin_agir($priv, rusuAdmin($priv), 'avisos-desligar', 'ana');
+    if (!is_dir($priv . '/presenca')) {
+        mkdir($priv . '/presenca', 0700, true);
+    }
+    file_put_contents(d26_presenca_arquivo($priv, 'ana'), '{}');
+    return [$dir, $priv, (string) d26_aviso_codigo_uid(rusuUid($priv, 'ana'))];
+}
+
+/** Depois da falha: ana segue com a conta, o registro e a presença como estavam antes. */
+function n10AfirmaIntacta(string $priv, string $antesRegistro): void
+{
+    verdadeiro(array_key_exists('ana', cliContasPorLogin($priv)), 'a conta ana continua no usuarios.json');
+    igual($antesRegistro, (string) file_get_contents($priv . '/' . D26_DESCADASTROS_REGISTRO), 'o registro fica como estava');
+    verdadeiro(is_file(d26_presenca_arquivo($priv, 'ana')), 'a presença continua (a limpeza parou antes de apagar)');
+}
+
+/** Depois da repetição: sem conta, uma só linha "excluida" para o código dela, nada de ana no log do admin, sem presença. */
+function n10AfirmaLimpa(string $priv, string $codigo): void
+{
+    verdadeiro(!array_key_exists('ana', cliContasPorLogin($priv)), 'ana saiu do usuarios.json');
+    $linhas = rusuLinhas($priv);
+    igual(2, count($linhas), 'sobram a de bia e a única de exclusão de ana');
+    $doCodigo = array_values(array_filter($linhas, static fn (string $l): bool => str_contains($l, $codigo)));
+    igual(1, count($doCodigo), 'uma só linha com o código de ana');
+    $ex = json_decode($doCodigo[0], true, 512, JSON_THROW_ON_ERROR);
+    igual('excluida', $ex['evento'] ?? null, 'a linha é a de exclusão');
+    $logAdmin = (string) @file_get_contents($priv . '/' . D26_AVISOS_ADMIN_REGISTRO);
+    naoContem($codigo, $logAdmin, 'nenhuma linha de ana (alvo) no log do admin');
+    verdadeiro(!is_file(d26_presenca_arquivo($priv, 'ana')), 'a presença de ana saiu');
+}
+
+teste('EMN-R-USU [N-10]: falha na limpeza pela rota de contas devolve erro e deixa a conta intacta; repetir a exclusão não deixa resíduo', function (): void {
+    [$dir, $priv, $codigo] = n10Cenario();
+    $antesRegistro = (string) file_get_contents($priv . '/' . D26_DESCADASTROS_REGISTRO);
+    $log = $priv . '/' . D26_AVISOS_ADMIN_REGISTRO;
+    chmod($log, 0000); // o log do admin não lê: a limpeza falha
+    $falhou = false;
+    try {
+        d26_contas_excluir($priv, 'ana');
+    } catch (Throwable) {
+        $falhou = true;
+    }
+    chmod($log, 0600);
+    verdadeiro($falhou, 'a falha da limpeza sobe como erro');
+    n10AfirmaIntacta($priv, $antesRegistro);
+    igual('excluida', d26_contas_excluir($priv, 'ana'), 'repetir a exclusão funciona');
+    n10AfirmaLimpa($priv, $codigo);
+    apagarArvore($dir);
+}, false);
+
+teste('EMN-R-USU [N-10]: falha na limpeza pelo painel do admin devolve erro e deixa a conta intacta; repetir a exclusão não deixa resíduo', function (): void {
+    [$dir, $priv, $codigo] = n10Cenario();
+    $antesRegistro = (string) file_get_contents($priv . '/' . D26_DESCADASTROS_REGISTRO);
+    $log = $priv . '/' . D26_AVISOS_ADMIN_REGISTRO;
+    chmod($log, 0000);
+    $falhou = false;
+    try {
+        d26_admin_agir($priv, rusuAdmin($priv), 'excluir', 'ana');
+    } catch (Throwable) {
+        $falhou = true;
+    }
+    chmod($log, 0600);
+    verdadeiro($falhou, 'a falha da limpeza sobe como erro');
+    n10AfirmaIntacta($priv, $antesRegistro);
+    igual('ok', d26_admin_agir($priv, rusuAdmin($priv), 'excluir', 'ana'), 'repetir a exclusão pelo painel funciona');
+    n10AfirmaLimpa($priv, $codigo);
+    apagarArvore($dir);
+}, false);
+
+teste('EMN-R-USU [N-10]: falha na limpeza pelo CLI remover-conta devolve erro e deixa a conta intacta; repetir a exclusão não deixa resíduo', function (): void {
+    [$dir, $priv, $codigo] = n10Cenario();
+    require_once RAIZ_REPO . '/servidor/cli/apoio/admin.php';
+    $antesRegistro = (string) file_get_contents($priv . '/' . D26_DESCADASTROS_REGISTRO);
+    $log = $priv . '/' . D26_AVISOS_ADMIN_REGISTRO;
+    chmod($log, 0000);
+    $falhou = false;
+    try {
+        d26_admin_cli_remover($priv, 'ana');
+    } catch (Throwable) {
+        $falhou = true;
+    }
+    chmod($log, 0600);
+    verdadeiro($falhou, 'a falha da limpeza sobe como erro');
+    n10AfirmaIntacta($priv, $antesRegistro);
+    igual('ok', d26_admin_cli_remover($priv, 'ana'), 'repetir a remoção pelo CLI funciona');
+    n10AfirmaLimpa($priv, $codigo);
+    apagarArvore($dir);
+}, false);
+
 teste('EMN-R-USU [I-4]: a faxina apaga só as "excluida" mais velhas que 7 dias (7 dias exatos ficam, 8 saem), e nunca mexe em mudança de conta viva', function (): void {
     [$dir, $priv] = rusuPriv(['petrus' => ['admin' => true]]);
     $agora = 1_800_000_000;

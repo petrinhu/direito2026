@@ -32,7 +32,11 @@ const D26_AVISAR_SUBTETO = 40;
 /** Marcador que só um privado sintético de teste tem (I-1): sem ele, --smtp-local recusa. Nunca no servidor. */
 const D26_E2E_MARCADOR = 'e2e-sintetico.marcador';
 
-/** Código do registro de envios: derivado do uid, por outra chave que a do token de descadastro (nunca o e-mail). */
+/**
+ * Código do registro de envios: derivado do uid, sha256 com domínio próprio, sem chave (nunca o e-mail). É
+ * pseudonimização (LGPD art. 13, § 4º), e não anonimização; sem HMAC, por decisão do CISO (02/12), porque o uid
+ * vem de random_bytes(16).
+ */
 function d26_avisar_codigo(string $uid): string
 {
     return hash('sha256', 'envio-novidades' . "\0" . $uid);
@@ -207,6 +211,27 @@ function d26_avisar_ultimo(string $dir): ?string
     return is_string($dados['versao'] ?? null) ? $dados['versao'] : null;
 }
 
+/**
+ * N-2 e N-12: há marca de envio podado que a retomada deve respeitar? Sem ultimo.json (1º envio), vale QUALQUER marca
+ * do diretório: um 1º envio parado e podado não pode virar outro 1º envio para todos, seja qual for a versão nova. Com
+ * envio anterior concluído, vale a marca de qualquer versão da janela (a da versão no ar inclusive). A marca só sai
+ * com a ordem do líder (runbook, "Registro de envio travado").
+ *
+ * @param list<string> $janela
+ */
+function d26_avisar_podada(string $dir, array $janela, ?string $ultimo): bool
+{
+    if ($ultimo === null) {
+        return (glob($dir . '/podado-*.marca') ?: []) !== [];
+    }
+    foreach ($janela as $versao) {
+        if (is_file($dir . '/podado-' . d26_avisar_nome_registro($versao) . '.marca')) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /** Estado comum ao simular e ao enviar: nada sai daqui. */
 function d26_avisar_preparar(array $o): array
 {
@@ -239,7 +264,7 @@ function d26_avisar_simular(array $o): array
         }
     }
     return [
-        'podado' => !$o['somenteAdmin'] && is_file($p['dir'] . '/podado-' . $p['nome'] . '.marca'),
+        'podado' => !$o['somenteAdmin'] && d26_avisar_podada($p['dir'], $p['janela'], $p['ultimo']),
         'assunto' => $p['corpo']['assunto'] ?? D26_AVISAR_ASSUNTO,
         'versao' => $o['versaoNoAr'],
         'itens' => $p['corpo']['itens'] ?? [],
@@ -328,9 +353,9 @@ function d26_avisar_enviar(array $o): array
         return $res;
     }
     $somente = $o['somenteAdmin'];
-    // N-2: a versão deste envio parado foi podada pela faxina: recusa, para não reenviar a quem já recebeu.
-    // O somente-admin não grava registro, então não reenvia a ninguém e não é recusado por esta marca.
-    if (!$somente && is_file($p['dir'] . '/podado-' . $p['nome'] . '.marca')) {
+    // N-2: a versão deste envio (ou, N-12, qualquer da janela) foi podada pela faxina: recusa, para não reenviar a quem
+    // já recebeu. O somente-admin não grava registro, então não reenvia a ninguém e não é recusado por esta marca.
+    if (!$somente && d26_avisar_podada($p['dir'], $p['janela'], $p['ultimo'])) {
         $res['parou'] = 'registro-podado';
         return $res;
     }

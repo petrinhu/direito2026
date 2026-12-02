@@ -206,3 +206,68 @@ teste('EMN-R-USU cli: modos conflitantes ou desconhecidos recusam; sem registro,
     igual($antes, (string) file_get_contents($priv2 . '/usuarios.json'), 'nada gravado');
     apagarArvore($dir2);
 }, false);
+
+// ---------- I-2 (CISO 2ª rev., 01/12): a reaplicação restaura o avisoMudanca e não traz de volta conta excluída ----
+
+teste('EMN-R-USU [I-2]: saída depois do backup restaura o avisoMudanca (caminho conta): religar sem confirmação dá aluno-saiu-sozinho', function (): void {
+    [$dir, $priv, $backup] = rusuCenario();
+    igual(0, rodarCliScript('reaplicar-descadastros.php', [$priv, '--aplicar'], '')[0], 'reaplica');
+    $ana = cliContasPorLogin($priv)['ana'];
+    igual('conta', $ana['avisoMudanca']['caminho'] ?? null, 'avisoMudanca de ana vem do registro');
+    $ator = rusuAdmin($priv);
+    igual('aluno-saiu-sozinho', d26_admin_agir($priv, $ator, 'avisos-ligar', 'ana'), 'ligar sem o aluno pedir é recusado (D8)');
+    apagarArvore($dir);
+}, false);
+
+teste('EMN-R-USU [I-2]: conta já desligada no backup com avisoMudanca de outro caminho: a reaplicação corrige para o último registrado', function (): void {
+    [$dir, $priv] = rusuPriv(['petrus' => ['admin' => true], 'bia' => []]);
+    $ator = rusuAdmin($priv);
+    d26_admin_agir($priv, $ator, 'avisos-desligar', 'bia');            // painel, antes do backup
+    d26_admin_agir($priv, $ator, 'avisos-ligar', 'bia', null, null, null, $lido, true); // painel, religada com o aluno
+    $backup = $dir . '/backup-usuarios.json';
+    copy($priv . '/usuarios.json', $backup);
+    d26_novidades_preferencia($priv, 'bia', false, 'link');             // depois do backup: saiu pelo link
+    copy($backup, $priv . '/usuarios.json');
+    igual(0, rodarCliScript('reaplicar-descadastros.php', [$priv, '--aplicar'], '')[0], 'reaplica');
+    $bia = cliContasPorLogin($priv)['bia'];
+    igual(false, $bia['avisoNovidades'] ?? 'AUSENTE', 'segue desligada');
+    igual('link', $bia['avisoMudanca']['caminho'] ?? null, 'o caminho do registro (link), não o do backup (painel)');
+    igual('aluno-saiu-sozinho', d26_admin_agir($priv, $ator, 'avisos-ligar', 'bia'), 'a proteção D8 vale depois da reaplicação');
+    apagarArvore($dir);
+}, false);
+
+teste('EMN-R-USU [I-2]: conta excluída depois da cópia não volta com o backup restaurado, e a saída diz só a contagem', function (): void {
+    [$dir, $priv] = rusuCenario();
+    igual('excluida', d26_contas_excluir($priv, 'ana'), 'ana é excluída depois do backup');
+    igual(0, rodarCliScript('reaplicar-descadastros.php', [$priv, '--aplicar'], '')[0], 'reaplica');
+    igual(false, array_key_exists('ana', cliContasPorLogin($priv)), 'ana não voltou');
+    $saida = rodarCliScript('reaplicar-descadastros.php', [$priv, '--simular'], '');
+    igual(0, $saida[0], 'simular sai 0');
+    contem('excluidas', $saida[1], 'o simular mostra a contagem de excluídas');
+    naoContem('ana', $saida[1] . $saida[2], 'sem login na saída');
+    apagarArvore($dir);
+}, false);
+
+teste('EMN-R-USU [I-2]: a exclusão pelo CLI remover-conta (admin) também deixa a linha de exclusão no registro', function (): void {
+    [$dir, $priv] = rusuPriv(['petrus' => ['admin' => true], 'ana' => []]);
+    $uid = rusuUid($priv, 'ana');
+    require_once RAIZ_REPO . '/servidor/cli/apoio/admin.php';
+    igual('ok', d26_admin_cli_remover($priv, 'ana'), 'remove');
+    $linhas = rusuLinhas($priv);
+    igual(1, count($linhas), 'a exclusão gravou uma linha');
+    $l = json_decode($linhas[0], true, 512, JSON_THROW_ON_ERROR);
+    igual(d26_aviso_codigo_uid($uid), $l['codigo'] ?? null, 'código da conta removida');
+    naoContem($uid, implode("\n", $linhas), 'uid cru fora do registro');
+    apagarArvore($dir);
+}, false);
+
+teste('EMN-R-USU [I-2]: a reaplicação recusa, sem gravar, se tirar o último administrador ativo', function (): void {
+    [$dir, $priv] = rusuPriv(['petrus' => ['admin' => true], 'ana' => []]);
+    copy($priv . '/usuarios.json', $dir . '/backup-usuarios.json');
+    igual('excluida', d26_contas_excluir($priv, 'petrus'), 'o único admin sai depois do backup');
+    copy($dir . '/backup-usuarios.json', $priv . '/usuarios.json');
+    $antes = (string) file_get_contents($priv . '/usuarios.json');
+    verdadeiro(rodarCliScript('reaplicar-descadastros.php', [$priv, '--aplicar'], '')[0] !== 0, 'recusa');
+    igual($antes, (string) file_get_contents($priv . '/usuarios.json'), 'nada gravado');
+    apagarArvore($dir);
+}, false);

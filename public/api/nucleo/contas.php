@@ -582,7 +582,7 @@ function d26_contas_mutar(string $priv, string $login, callable $fn): string
     return d26_atualizar_json(
         d26_contas_arquivo($priv),
         D26_CONTAS_PADRAO,
-        static function (array &$d) use ($login, $fn): string {
+        static function (array &$d) use ($priv, $login, $fn): string {
             $d['usuarios'] = array_values($d['usuarios'] ?? []);
             foreach ($d['usuarios'] as $i => $c) {
                 if ($c['usuario'] !== $login) {
@@ -590,6 +590,7 @@ function d26_contas_mutar(string $priv, string $login, callable $fn): string
                 }
                 $r = $fn($c);
                 if ($r === 'excluida') {
+                    d26_aviso_registrar_exclusao($priv, $c); // I-2: antes de sair da lista, sob o mesmo lock
                     array_splice($d['usuarios'], $i, 1);
                 } else {
                     $d['usuarios'][$i] = $c;
@@ -873,6 +874,7 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
             $original = $d;
             $us = array_values(array_map('d26_conta_validar', $d['usuarios'] ?? []));
             $antesUs = $us;
+            $excluidas = []; // I-2: contas removidas nesta ação; a linha de exclusão só sai depois da última recusa
             $atorOk = false;
             foreach ($us as $c) {
                 if ($c['usuario'] === ($ator['usuario'] ?? null)) {
@@ -985,6 +987,7 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
                         return 'nao-encontrado';
                 }
                 if ($acao === 'excluir') {
+                    $excluidas[] = $c;
                     array_splice($us, $i, 1);
                 } else {
                     $us[$i] = $c;
@@ -993,6 +996,9 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
             if (d26_deixaria_sem_admin($antesUs, $us)) {
                 $d = $original;
                 return 'ultimo-admin';
+            }
+            foreach ($excluidas as $ex) {
+                d26_aviso_registrar_exclusao($priv, $ex);
             }
             $d['usuarios'] = $us;
             return 'ok';

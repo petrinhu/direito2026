@@ -187,10 +187,34 @@ function d26_aviso_registrar(string $priv, array $conta, bool $ligado, string $c
     if ($codigo === null || !in_array($caminho, D26_AVISO_CAMINHOS, true)) {
         throw new D26Indisponivel('conta sem uid no formato: a mudança do aviso não tem código para o registro');
     }
-    $linha = json_encode(
+    d26_aviso_acrescentar($priv, json_encode(
         ['codigo' => $codigo, 'em' => gmdate('c'), 'caminho' => $caminho, 'avisoNovidades' => $ligado],
         JSON_THROW_ON_ERROR
-    ) . "\n";
+    ) . "\n");
+}
+
+/**
+ * Registra a EXCLUSÃO de uma conta (I-2): uma linha só de código e data, com "evento": "excluida". Quem chama a grava
+ * DEPOIS de todas as recusas do próprio caminho (sem linha fantasma) e sob a trava do usuarios.json. Conta sem uid no
+ * formato não tem código: não há o que registrar, e sai sem linha.
+ *
+ * @param array<string, mixed> $conta
+ */
+function d26_aviso_registrar_exclusao(string $priv, array $conta): void
+{
+    $codigo = d26_aviso_codigo_uid($conta['uid'] ?? null);
+    if ($codigo === null) {
+        return;
+    }
+    d26_aviso_acrescentar($priv, json_encode(
+        ['codigo' => $codigo, 'em' => gmdate('c'), 'evento' => 'excluida'],
+        JSON_THROW_ON_ERROR
+    ) . "\n");
+}
+
+/** Acrescenta uma linha ao registro de mudanças (modo 600, só acréscimo). Falha lança D26Indisponivel. */
+function d26_aviso_acrescentar(string $priv, string $linha): void
+{
     $antiga = umask(0077);
     try {
         $h = @fopen($priv . '/' . D26_DESCADASTROS_REGISTRO, 'ab');

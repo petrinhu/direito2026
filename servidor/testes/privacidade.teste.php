@@ -187,13 +187,25 @@ teste('privacidade: [menor 1] as medidas de segurança aparecem sem os números 
 // Menor 3 (líder, 02/12, ~06:23): o log das ações de aviso do admin (avisos-admin.jsonl, ramo emn-menores) segue a regra
 // do registro de descadastros: guarda quem fez, a ação, o código da conta afetada e a data, sem IP; fica pelo prazo da
 // conta, e as linhas da conta saem quando ela é excluída. Só o texto: o código fica no emn-menores.
+// Líder, 02/12, ~06:40, os dois casos que essa regra não cobria: a chave geral, "Apagar depois de 90 dias (Recommended)"
+// (as linhas sem conta afetada saem com mais de 90 dias); o admin excluído, "Trocar o login pelo código da conta
+// (Recommended)" (nas linhas em que ele agiu, o login dá lugar ao código da conta, e elas não são apagadas por isso).
+// Ajuste da coordenação (emn-menores 06e7011): a troca vale para qualquer conta excluída que aparece como quem agiu,
+// também o ex-admin rebaixado, e não só para admin (minimiza o dado; não muda a decisão).
 teste('privacidade: [menor 3] cita o registro das ações de quem administra nos avisos: sem IP, prazo da conta, apagado na exclusão', function (): void {
     $corpo = pv_pagina_teste();
-    contem('<p><strong>Registro das ações de quem administra nos avisos.</strong> Quando quem administra liga ou desliga os seus avisos de novidades pelo painel, o site anota quem fez, a ação, o código da sua conta e a data, sem o endereço IP. Essas anotações ficam enquanto a conta existir e são apagadas quando ela é excluída.</p>', $corpo, 'menor 3: o que o registro do painel guarda, sem IP, e o prazo');
+    contem('<p><strong>Registro das ações de quem administra nos avisos.</strong> Quando quem administra liga ou desliga os seus avisos de novidades pelo painel, o site anota quem fez, a ação, o código da sua conta e a data, sem o endereço IP. Essas anotações ficam enquanto a conta existir e são apagadas quando ela é excluída. Quando quem administra liga ou desliga o envio dos avisos para o site inteiro, a anotação não tem conta afetada e é apagada depois de 90 dias. Se a conta de quem fez a ação for excluída, o usuário dela é trocado pelo código da conta, e as anotações não são apagadas por isso.</p>', $corpo, 'menor 3: o que o registro do painel guarda, sem IP, e os prazos');
     $descadastros = strpos($corpo, '<strong>Registro de descadastros.</strong>');
     $painel = strpos($corpo, '<strong>Registro das ações de quem administra nos avisos.</strong>');
     $copias = strpos($corpo, '<strong>Cópias de segurança.</strong>');
     verdadeiro(is_int($descadastros) && is_int($painel) && is_int($copias) && $descadastros < $painel && $painel < $copias, 'menor 3: o registro do painel vem logo depois do registro de descadastros');
+});
+
+teste('privacidade: [log do admin, 06:40] a chave geral sai depois de 90 dias; na conta excluída de quem agiu, o código da conta fica no lugar do usuário', function (): void {
+    $corpo = pv_pagina_teste();
+    contem('Essas anotações ficam enquanto a conta existir e são apagadas quando ela é excluída.', $corpo, '06:40: a regra da conta afetada continua igual');
+    contem('Quando quem administra liga ou desliga o envio dos avisos para o site inteiro, a anotação não tem conta afetada e é apagada depois de 90 dias.', $corpo, '06:40 (a): a chave geral, sem conta afetada, sai depois de 90 dias');
+    contem('Se a conta de quem fez a ação for excluída, o usuário dela é trocado pelo código da conta, e as anotações não são apagadas por isso.</p>', $corpo, '06:40 (b): qualquer conta excluída de quem agiu, o código da conta no lugar do usuário, sem apagar');
 });
 
 teste('privacidade: [menor 4] quem administra apaga as cópias de segurança à mão, em até 7 dias', function (): void {

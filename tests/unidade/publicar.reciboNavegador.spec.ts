@@ -63,10 +63,17 @@ function commit(mensagem: string): void {
   git('commit', '-q', '-m', mensagem);
 }
 
+/** Ambiente do filho sem a dispensa do líder, para ela não vazar para os testes de recibo. */
+function ambienteSemDispensa(): Record<string, string | undefined> {
+  const ambiente: Record<string, string | undefined> = { ...process.env, RECIBO_PASTA: pasta };
+  delete ambiente.CADERNO_DISPENSA_RECIBO_LIDER;
+  return ambiente;
+}
+
 function script(modo: string): { status: number | null; saida: string } {
   const r = spawnSync('bash', [join(repo, 'scripts/apoio/recibo-navegador.sh'), modo], {
     encoding: 'utf-8',
-    env: { ...process.env, RECIBO_PASTA: pasta }
+    env: ambienteSemDispensa()
   });
   return { status: r.status, saida: `${r.stdout}${r.stderr}` };
 }
@@ -186,7 +193,7 @@ describe('publicar exige o recibo (ponto de chamada)', () => {
             'echo passou'
           ].join('\n')
         ],
-        { encoding: 'utf-8', env: { ...process.env, RECIBO_PASTA: pasta } }
+        { encoding: 'utf-8', env: ambienteSemDispensa() }
       );
       return { status: r.status, saida: `${r.stdout}${r.stderr}` };
     };

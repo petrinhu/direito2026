@@ -1104,3 +1104,16 @@ teste('avisar-novidades [N-9]: o cabeçalho do CLI e o runbook não falam mais e
     $runbook = (string) file_get_contents(RAIZ_REPO . '/docs/publicacao.md');
     naoContem('trava do hash', $runbook, 'runbook: a trava é por versão');
 }, false);
+
+teste('EMN-R-USU [I-4] cli: --enviar faz a faxina da exclusão antiga mesmo sem a pasta de envios, antes de recusar o hash', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    file_put_contents($priv . '/novidades-descadastros.jsonl', json_encode(
+        ['codigo' => str_repeat('a', 64), 'em' => gmdate('c', 1_800_000_000 - 8 * 86400), 'evento' => 'excluida'], JSON_THROW_ON_ERROR) . "\n");
+    $enviados = [];
+    $pausas = [];
+    $r = d26_avisar_enviar(avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas, ['hashConfirmar' => 'errado']));
+    igual('hash', $r['parou'], 'recusa pelo hash');
+    igual('', (string) file_get_contents($priv . '/novidades-descadastros.jsonl'), 'a exclusão de 8 dias saiu');
+    igual(0, count($enviados), 'nada enviado');
+}, false);

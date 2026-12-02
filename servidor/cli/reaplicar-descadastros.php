@@ -4,7 +4,7 @@ declare(strict_types=1);
 /**
  * Reaplica os descadastros do aviso de novidades (EMN-R-USU) num usuarios.json RESTAURADO de backup.
  *
- * Lê PRIV/novidades-descadastros.jsonl (registro só de acréscimo) e, para cada conta cujo ÚLTIMO estado registrado é
+ * Lê PRIV/novidades-descadastros.jsonl (acréscimo; a exclusão e a faxina de 7 dias apagam linhas, I-4) e, para cada conta cujo ÚLTIMO estado registrado é
  * desligado, grava avisoNovidades=false e o avisoMudanca ({em, caminho}) da última linha, para manter a proteção D8.
  * Regras:
  *  - só DESLIGA: nunca liga, mesmo que o registro diga ligado (quem voltou depois do backup fica como o backup deixou);

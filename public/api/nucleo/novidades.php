@@ -158,8 +158,15 @@ function d26_novidades_preferencia(string $priv, string $login, bool $ligado, st
     });
 }
 
-/** Arquivo do registro de mudanças do aviso (EMN-R-USU), dentro do privado. Só acréscimo. */
+/** Arquivo do registro de mudanças do aviso (EMN-R-USU), dentro do privado. Acréscimo, e as exclusões (I-4) podem apagar linhas. */
 const D26_DESCADASTROS_REGISTRO = 'novidades-descadastros.jsonl';
+
+/**
+ * Prazo das cópias de segurança (7 dias, privacidade-texto.php:40). Uma linha "excluida" do registro sai depois dele (I-4):
+ * a reaplicação só precisa dela enquanto a cópia restaurada pode ser tão antiga quanto o prazo. Decisão própria, separada
+ * do prazo de envios (D7), e a ratificar pelo líder (docs/publicacao.md, R-USU).
+ */
+const D26_COPIAS_SEGURANCA_S = 7 * 86400;
 
 /**
  * Código de uma conta no registro de mudanças (EMN-R-USU): sha256 com domínio próprio, sobre o uid.
@@ -194,8 +201,66 @@ function d26_aviso_registrar(string $priv, array $conta, bool $ligado, string $c
 }
 
 /**
- * Registra a EXCLUSÃO de uma conta (I-2): uma linha só de código e data, com "evento": "excluida". Quem chama a grava
- * DEPOIS de todas as recusas do próprio caminho (sem linha fantasma) e sob a trava do usuarios.json. Conta sem uid no
+ * Reescreve o registro de mudanças de forma atômica, sob a trava do usuarios.json (a mesma dos acréscimos). $sai recebe
+ * cada linha já decodificada (array), ou null se a linha não lê como registro, e devolve true se ela deve sair. Linha
+ * que não lê como registro NUNCA é apagada aqui: a reaplicação precisa ver o defeito (falha fechada). $acrescentar, se
+ * não null, vai no fim. Não grava se nada mudou. Não pode ser chamada com a trava do usuarios.json já tomada (não é
+ * reentrante): quem chama o faz fora dela.
+ *
+ * @param callable(array<string, mixed>|null): bool $sai
+ */
+function d26_aviso_registro_reescrever(string $priv, callable $sai, ?string $acrescentar = null): void
+{
+    $arquivo = $priv . '/' . D26_DESCADASTROS_REGISTRO;
+    $trava = d26_travar(d26_contas_arquivo($priv));
+    try {
+        if (file_exists($arquivo) && !is_file($arquivo)) {
+            throw new D26Indisponivel('o registro de mudanças do aviso não é um arquivo comum');
+        }
+        $texto = '';
+        if (is_file($arquivo)) {
+            $lido = @file_get_contents($arquivo);
+            if ($lido === false) {
+                throw new D26Indisponivel('falha ao ler o registro de mudanças do aviso');
+            }
+            $texto = $lido;
+        }
+        // Lê as linhas sem perder nenhuma: o último \n é separador, não linha; linha vazia fica como está.
+        $linhas = $texto === '' ? [] : explode("\n", $texto);
+        if ($linhas !== [] && end($linhas) === '') {
+            array_pop($linhas);
+        }
+        $novas = [];
+        $mudou = false;
+        foreach ($linhas as $linha) {
+            $d = json_decode($linha, true, 512);
+            if ($sai(is_array($d) ? $d : null)) {
+                $mudou = true;
+                continue;
+            }
+            $novas[] = $linha;
+        }
+        if ($acrescentar !== null) {
+            $novas[] = $acrescentar;
+            $mudou = true;
+        }
+        if (!$mudou) {
+            return;
+        }
+        $conteudo = '';
+        foreach ($novas as $linha) {
+            $conteudo .= $linha . "\n";
+        }
+        d26_escrever_atomico($arquivo, $conteudo);
+    } finally {
+        d26_destravar($trava);
+    }
+}
+
+/**
+ * Registra a EXCLUSÃO de uma conta (I-2, I-4): apaga TODAS as linhas do código dela e grava uma só, com "evento":
+ * "excluida", que a reaplicação usa para não trazer a conta de volta. Numa reescrita atômica, sob a trava do
+ * usuarios.json. Quem chama o faz DEPOIS da gravação do usuarios.json (N-6) e fora da trava dele. Conta sem uid no
  * formato não tem código: não há o que registrar, e sai sem linha.
  *
  * @param array<string, mixed> $conta
@@ -206,10 +271,29 @@ function d26_aviso_registrar_exclusao(string $priv, array $conta): void
     if ($codigo === null) {
         return;
     }
-    d26_aviso_acrescentar($priv, json_encode(
-        ['codigo' => $codigo, 'em' => gmdate('c'), 'evento' => 'excluida'],
-        JSON_THROW_ON_ERROR
-    ) . "\n");
+    $saida = json_encode(['codigo' => $codigo, 'em' => gmdate('c'), 'evento' => 'excluida'], JSON_THROW_ON_ERROR);
+    d26_aviso_registro_reescrever(
+        $priv,
+        static fn (?array $d): bool => $d !== null && ($d['codigo'] ?? null) === $codigo,
+        $saida
+    );
+}
+
+/**
+ * I-4: faxina do registro. Apaga só as linhas "excluida" com data mais antiga que o prazo das cópias (D26_COPIAS_SEGURANCA_S).
+ * A mudança de cada conta viva fica sempre, e linha sem data legível também fica (falha fechada). Sob a trava do
+ * usuarios.json, como a exclusão. Roda no login do admin e no --enviar, sem depender da pasta de envios.
+ */
+function d26_novidades_faxina_excluidas(string $priv, int $agora): void
+{
+    $limite = $agora - D26_COPIAS_SEGURANCA_S;
+    d26_aviso_registro_reescrever($priv, static function (?array $d) use ($limite): bool {
+        if ($d === null || ($d['evento'] ?? null) !== 'excluida') {
+            return false;
+        }
+        $t = strtotime((string) ($d['em'] ?? ''));
+        return $t !== false && $t < $limite;
+    });
 }
 
 /** Acrescenta uma linha ao registro de mudanças (modo 600, só acréscimo). Falha lança D26Indisponivel. */
@@ -343,6 +427,12 @@ function d26_novidades_faxina_login(string $priv, int $agora): void
         }
     } catch (Throwable $e) {
         d26_log_erro_em($priv, 'novidades', 'faxina-login-' . $e::class);
+    }
+    // I-4: fora do guarda da pasta de envios, porque a exclusão antiga existe antes de qualquer envio.
+    try {
+        d26_novidades_faxina_excluidas($priv, $agora);
+    } catch (Throwable $e) {
+        d26_log_erro_em($priv, 'novidades', 'faxina-excluidas-login-' . $e::class);
     }
 }
 

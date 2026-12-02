@@ -291,3 +291,163 @@ teste('EMN-R-USU [N-6]: falha ao gravar o usuarios.json na exclusão não deixa 
     igual(true, array_key_exists('ana', cliContasPorLogin($priv)), 'ana segue viva');
     apagarArvore($dir);
 }, false);
+
+// ---- I-4 (CISO 3ª rev., delta f377c57): excluir a conta apaga TODAS as linhas dela e deixa só a "excluida";
+// a faxina dos 7 dias apaga as "excluida" mais antigas que o prazo das cópias. Nomes começam com "EMN-R-USU [I-4]".
+
+/** Acrescenta uma linha (fixture) ao registro. @param array<string, mixed> $linha */
+function rusuAcrescentar(string $priv, array $linha): void
+{
+    file_put_contents($priv . '/novidades-descadastros.jsonl', json_encode($linha, JSON_THROW_ON_ERROR) . "\n", FILE_APPEND);
+}
+
+/** Cenário: ana tem três linhas de mudança (link, pergunta, painel) e bia uma. @return array{string, string, string} [dir, priv, linha de bia] */
+function rusuComAnaEBia(): array
+{
+    [$dir, $priv] = rusuPriv(['petrus' => ['admin' => true], 'ana' => [], 'bia' => []]);
+    $ator = rusuAdmin($priv);
+    d26_novidades_preferencia($priv, 'ana', false, 'link');
+    d26_novidades_preferencia($priv, 'ana', true, 'pergunta');
+    d26_admin_agir($priv, $ator, 'avisos-desligar', 'ana');
+    d26_novidades_preferencia($priv, 'bia', false, 'link');
+    $linhas = rusuLinhas($priv);
+    igual(4, count($linhas), 'antes: três linhas de ana e uma de bia');
+    return [$dir, $priv, $linhas[3]];
+}
+
+/** Afirma o estado depois da exclusão: a de bia intacta e, para ana, só a linha "excluida" (modo 600, fim limpo). */
+function rusuAfirmaSoExcluida(string $priv, string $codigo, string $linhaBia): void
+{
+    $linhas = rusuLinhas($priv);
+    igual(2, count($linhas), 'sobram a de bia e a de exclusão');
+    igual($linhaBia, $linhas[0], 'a linha de bia sai byte a byte igual');
+    $ex = json_decode($linhas[1], true, 512, JSON_THROW_ON_ERROR);
+    igual(['codigo', 'em', 'evento'], array_keys($ex), 'só código, data e evento');
+    igual('excluida', $ex['evento'], 'evento excluida');
+    igual($codigo, $ex['codigo'], 'código da conta excluída');
+    $texto = (string) file_get_contents($priv . '/novidades-descadastros.jsonl');
+    igual(0600, fileperms($priv . '/novidades-descadastros.jsonl') & 0777, 'modo 600 depois da reescrita');
+    igual("\n", substr($texto, -1), 'termina em quebra de linha');
+    naoContem("\n\n", $texto, 'sem linha em branco');
+}
+
+teste('EMN-R-USU [I-4]: excluir pela rota de contas (d26_contas_excluir) apaga todas as linhas da conta', function (): void {
+    [$dir, $priv, $linhaBia] = rusuComAnaEBia();
+    $codigo = d26_aviso_codigo_uid(rusuUid($priv, 'ana'));
+    igual('excluida', d26_contas_excluir($priv, 'ana'), 'exclui ana');
+    rusuAfirmaSoExcluida($priv, (string) $codigo, $linhaBia);
+    apagarArvore($dir);
+}, false);
+
+teste('EMN-R-USU [I-4]: excluir pelo painel do admin (d26_admin_agir excluir) apaga todas as linhas da conta', function (): void {
+    [$dir, $priv, $linhaBia] = rusuComAnaEBia();
+    $codigo = d26_aviso_codigo_uid(rusuUid($priv, 'ana'));
+    igual('ok', d26_admin_agir($priv, rusuAdmin($priv), 'excluir', 'ana'), 'admin exclui ana');
+    rusuAfirmaSoExcluida($priv, (string) $codigo, $linhaBia);
+    apagarArvore($dir);
+}, false);
+
+teste('EMN-R-USU [I-4]: excluir pelo CLI (d26_admin_cli_remover) apaga todas as linhas da conta', function (): void {
+    [$dir, $priv, $linhaBia] = rusuComAnaEBia();
+    require_once RAIZ_REPO . '/servidor/cli/apoio/admin.php';
+    $codigo = d26_aviso_codigo_uid(rusuUid($priv, 'ana'));
+    igual('ok', d26_admin_cli_remover($priv, 'ana'), 'remove ana');
+    rusuAfirmaSoExcluida($priv, (string) $codigo, $linhaBia);
+    apagarArvore($dir);
+}, false);
+
+teste('EMN-R-USU [I-4] (N-6): falha ao gravar o usuarios.json na exclusão não apaga as linhas de mudança da conta', function (): void {
+    [$dir, $priv] = rusuComAnaEBia();
+    $antes = (string) file_get_contents($priv . '/novidades-descadastros.jsonl');
+    chmod($priv, 0500); // a gravação atômica do usuarios.json precisa criar arquivo no diretório: falha aqui
+    $falhou = false;
+    try {
+        d26_contas_excluir($priv, 'ana');
+    } catch (Throwable) {
+        $falhou = true;
+    }
+    chmod($priv, 0700);
+    verdadeiro($falhou, 'a gravação do usuarios.json falhou');
+    igual($antes, (string) file_get_contents($priv . '/novidades-descadastros.jsonl'), 'o registro fica como estava: nenhuma linha de ana sai');
+    apagarArvore($dir);
+}, false);
+
+teste('EMN-R-USU [I-4]: a faxina apaga só as "excluida" mais velhas que 7 dias (7 dias exatos ficam, 8 saem), e nunca mexe em mudança de conta viva', function (): void {
+    [$dir, $priv] = rusuPriv(['petrus' => ['admin' => true]]);
+    $agora = 1_800_000_000;
+    $dia = 86400;
+    rusuAcrescentar($priv, ['codigo' => str_repeat('a', 64), 'em' => gmdate('c', $agora - 8 * $dia), 'evento' => 'excluida']);
+    rusuAcrescentar($priv, ['codigo' => str_repeat('b', 64), 'em' => gmdate('c', $agora - 7 * $dia), 'evento' => 'excluida']);
+    rusuAcrescentar($priv, ['codigo' => str_repeat('d', 64), 'em' => gmdate('c', $agora - 6 * $dia), 'evento' => 'excluida']);
+    rusuAcrescentar($priv, ['codigo' => str_repeat('c', 64), 'em' => gmdate('c', $agora - 400 * $dia), 'caminho' => 'link', 'avisoNovidades' => false]);
+    d26_novidades_faxina_login($priv, $agora);
+    $texto = (string) file_get_contents($priv . '/novidades-descadastros.jsonl');
+    naoContem(str_repeat('a', 64), $texto, 'a excluida de 8 dias saiu');
+    contem(str_repeat('b', 64), $texto, 'a excluida de 7 dias exatos fica (mesma fronteira da poda)');
+    contem(str_repeat('d', 64), $texto, 'a excluida de 6 dias fica');
+    contem(str_repeat('c', 64), $texto, 'a mudança de conta viva de 400 dias fica');
+    apagarArvore($dir);
+}, false);
+
+teste('EMN-R-USU [I-4]: a faxina roda sem a pasta envios-novidades (a exclusão antiga existe antes de qualquer envio)', function (): void {
+    [$dir, $priv] = rusuPriv(['petrus' => ['admin' => true]]);
+    igual(false, is_dir($priv . '/envios-novidades'), 'sem pasta de envios');
+    rusuAcrescentar($priv, ['codigo' => str_repeat('a', 64), 'em' => gmdate('c', 1_800_000_000 - 8 * 86400), 'evento' => 'excluida']);
+    d26_novidades_faxina_login($priv, 1_800_000_000);
+    igual('', (string) file_get_contents($priv . '/novidades-descadastros.jsonl'), 'a excluida velha saiu e o arquivo ficou vazio');
+    apagarArvore($dir);
+}, false);
+
+teste('EMN-R-USU [I-4]: registro esvaziado pela faxina é aceito pela reaplicação (sai 0, sem gravar)', function (): void {
+    [$dir, $priv] = rusuPriv(['petrus' => ['admin' => true], 'ana' => []]);
+    rusuAcrescentar($priv, ['codigo' => str_repeat('a', 64), 'em' => gmdate('c', 1_800_000_000 - 8 * 86400), 'evento' => 'excluida']);
+    d26_novidades_faxina_login($priv, 1_800_000_000);
+    $antes = (string) file_get_contents($priv . '/usuarios.json');
+    igual(0, rodarCliScript('reaplicar-descadastros.php', [$priv, '--aplicar'], '')[0], 'reaplica: nada a fazer');
+    igual($antes, (string) file_get_contents($priv . '/usuarios.json'), 'nada gravado');
+    apagarArvore($dir);
+}, false);
+
+teste('EMN-R-USU [I-4]: linha que não lê como registro fica byte a byte, na exclusão e na faxina, e a reaplicação continua recusando', function (): void {
+    [$dir, $priv, $linhaBia] = rusuComAnaEBia();
+    file_put_contents($priv . '/novidades-descadastros.jsonl', "{nao-json\n", FILE_APPEND);
+    igual('excluida', d26_contas_excluir($priv, 'ana'), 'exclui ana');
+    $texto = (string) file_get_contents($priv . '/novidades-descadastros.jsonl');
+    igual(3, count(rusuLinhas($priv)), 'bia, a malformada e a exclusão');
+    verdadeiro(str_contains($texto, "{nao-json\n"), 'a malformada fica como estava');
+    verdadeiro(rodarCliScript('reaplicar-descadastros.php', [$priv, '--aplicar'], '')[0] !== 0, 'a reaplicação continua recusando');
+    apagarArvore($dir);
+}, false);
+
+teste('EMN-R-USU [I-4]: com a trava do usuarios.json ocupada, a faxina não mexe no registro (espera a trava certa)', function (): void {
+    [$dir, $priv] = rusuPriv(['petrus' => ['admin' => true]]);
+    rusuAcrescentar($priv, ['codigo' => str_repeat('a', 64), 'em' => gmdate('c', 1_800_000_000 - 8 * 86400), 'evento' => 'excluida']);
+    $antes = (string) file_get_contents($priv . '/novidades-descadastros.jsonl');
+    $h = d26_travar(d26_contas_arquivo($priv));
+    try {
+        d26_novidades_faxina_login($priv, 1_800_000_000); // a trava ocupada vira erro, que o login registra e engole
+    } finally {
+        d26_destravar($h);
+    }
+    igual($antes, (string) file_get_contents($priv . '/novidades-descadastros.jsonl'), 'nada mudou com a trava ocupada');
+    apagarArvore($dir);
+}, false);
+
+teste('EMN-R-USU [I-4]: depois da exclusão e da faxina de 8 dias, a reaplicação não traz a conta de volta e sai 0', function (): void {
+    [$dir, $priv] = rusuPriv(['petrus' => ['admin' => true], 'ana' => [], 'eva' => []]);
+    copy($priv . '/usuarios.json', $dir . '/backup-usuarios.json');
+    d26_novidades_preferencia($priv, 'ana', false, 'conta');
+    d26_novidades_preferencia($priv, 'eva', false, 'link');
+    igual('excluida', d26_contas_excluir($priv, 'ana'), 'ana sai depois do backup');
+    copy($dir . '/backup-usuarios.json', $priv . '/usuarios.json');
+    igual(0, rodarCliScript('reaplicar-descadastros.php', [$priv, '--aplicar'], '')[0], 'reaplica');
+    $contas = cliContasPorLogin($priv);
+    igual(false, array_key_exists('ana', $contas), 'ana não volta');
+    igual(false, $contas['eva']['avisoNovidades'] ?? 'AUSENTE', 'eva, que saiu depois do backup, segue fora');
+    d26_novidades_faxina_login($priv, time() + 8 * 86400);
+    naoContem('excluida', (string) file_get_contents($priv . '/novidades-descadastros.jsonl'), 'a linha de exclusão de ana saiu na faxina');
+    igual(0, rodarCliScript('reaplicar-descadastros.php', [$priv, '--simular'], '')[0], 'simular sai 0 depois da faxina');
+    igual(0, rodarCliScript('reaplicar-descadastros.php', [$priv, '--aplicar'], '')[0], 'aplicar sai 0 depois da faxina');
+    igual(false, cliContasPorLogin($priv)['eva']['avisoNovidades'] ?? 'AUSENTE', 'eva continua fora');
+    apagarArvore($dir);
+}, false);

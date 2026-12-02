@@ -24,13 +24,13 @@ const avisosApi: ClienteAvisosNovidades =
   inject(CHAVE_AVISOS_NOVIDADES, null) ?? criarAvisosNovidadesApi();
 const novidadesLendo = ref(true);
 const novidadesLigado = ref(true);
-const novidadesErro = ref(false);
+const novidadesErro = ref<'leitura' | 'gravacao' | null>(null);
 
 onMounted(async () => {
   try {
     novidadesLigado.value = (await avisosApi.ler()).avisoNovidades;
   } catch {
-    novidadesErro.value = true;
+    novidadesErro.value = 'leitura';
   } finally {
     novidadesLendo.value = false;
   }
@@ -39,12 +39,12 @@ onMounted(async () => {
 async function alterarNovidades(valor: boolean): Promise<void> {
   const anterior = novidadesLigado.value;
   novidadesLigado.value = valor;
-  novidadesErro.value = false;
+  novidadesErro.value = null;
   try {
     await avisosApi.definir(valor);
   } catch {
     novidadesLigado.value = anterior;
-    novidadesErro.value = true;
+    novidadesErro.value = 'gravacao';
   }
 }
 
@@ -83,7 +83,13 @@ async function trocar(atual: string, nova: string): Promise<void> {
           }}</label>
         </div>
         <p class="conta__novidades-ajuda">{{ TEXTOS_AVISO_NOVIDADES.ajudaConta }}</p>
-        <p v-if="novidadesErro" role="alert">{{ TEXTOS_AVISO_NOVIDADES.erro }}</p>
+        <p v-if="novidadesErro" role="alert">
+          {{
+            novidadesErro === 'leitura'
+              ? TEXTOS_AVISO_NOVIDADES.erroLeitura
+              : TEXTOS_AVISO_NOVIDADES.erro
+          }}
+        </p>
       </template>
     </section>
     <h1>Trocar senha</h1>

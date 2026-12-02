@@ -171,3 +171,67 @@ function d26_novidades_geral_gravar(string $priv, bool $ligado): void
         d26_destravar($trava);
     }
 }
+
+const D26_NOVIDADES_REGISTRO_S = 7 * 86400;
+const D26_NOVIDADES_DIRETORIO = 'envios-novidades';
+const D26_NOVIDADES_ULTIMO = 'ultimo.json';
+
+/** Registro de envios de um corpo (hash): codigos (derivados do uid) e fim (instante, ou null em curso). */
+function d26_novidades_registro_ler(string $dir, string $hash): array
+{
+    $arquivo = $dir . '/' . $hash . '.json';
+    $dados = d26_ler_json($arquivo, ['codigos' => [], 'fim' => null]);
+    $dados['codigos'] = array_values(array_filter((array) ($dados['codigos'] ?? []), 'is_string'));
+    return $dados;
+}
+
+/** Apaga, só dentro de $dir, os registros que a poda não mantém (fim há mais de 7 dias). Corrompido fica. */
+function d26_novidades_faxina(string $dir, int $agora): void
+{
+    $registros = [];
+    foreach (glob($dir . '/*.json') ?: [] as $arq) {
+        $nome = basename($arq, '.json');
+        if ($nome === basename(D26_NOVIDADES_ULTIMO, '.json')) {
+            continue;
+        }
+        try {
+            $registros[$nome] = d26_novidades_registro_ler($dir, $nome);
+        } catch (D26Indisponivel) {
+            continue;
+        }
+    }
+    foreach (array_keys(array_diff_key($registros, d26_novidades_podar($registros, $agora))) as $nome) {
+        $arq = $dir . '/' . $nome . '.json';
+        if (is_file($arq) && realpath(dirname($arq)) === realpath($dir)) {
+            unlink($arq);
+        }
+    }
+}
+
+/**
+ * Poda pura: tira o registro cujo fim faz mais de 7 dias. Registro em curso (fim null) fica.
+ *
+ * @param array<string, array{codigos: list<string>, fim: ?int}> $registros
+ * @return array<string, array{codigos: list<string>, fim: ?int}>
+ */
+function d26_novidades_podar(array $registros, int $agora): array
+{
+    return array_filter($registros, static fn (array $r): bool => !(is_int($r['fim'] ?? null) && $r['fim'] < $agora - D26_NOVIDADES_REGISTRO_S));
+}
+
+/**
+ * SEG2 (8c): faxina dos registros com fim há mais de 7 dias, também no login do admin (sem o CLI). Best effort:
+ * qualquer falha vai para erros.log e não derruba o login.
+ */
+function d26_novidades_faxina_login(string $priv, int $agora): void
+{
+    try {
+        $dir = $priv . '/' . D26_NOVIDADES_DIRETORIO;
+        if (is_dir($dir)) {
+            d26_novidades_faxina($dir, $agora);
+        }
+    } catch (Throwable $e) {
+        d26_log_erro_em($priv, 'novidades', 'faxina-login-' . $e::class);
+    }
+}
+

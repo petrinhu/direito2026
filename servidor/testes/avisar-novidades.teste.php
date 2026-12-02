@@ -287,7 +287,7 @@ teste('avisar-novidades: poda tira registro com fim há mais de 7 dias, mantém 
         'recente' => ['codigos' => [], 'fim' => $agora - 2 * $dia],
         'em-curso' => ['codigos' => [], 'fim' => null],
     ];
-    $mantidos = array_keys(d26_avisar_podar($registros, $agora));
+    $mantidos = array_keys(d26_novidades_podar($registros, $agora));
     igual(['limite', 'recente', 'em-curso'], $mantidos, 'poda em 7 dias');
 }, false);
 
@@ -673,3 +673,25 @@ teste('avisar-novidades [seg 2b]: registro relido sob a trava: o aluno que já c
     igual(1, count($enviados), 'só o aluno 1 sai');
     igual('aluno1@dominio-de-teste.com', $enviados[0]['destinatario'], 'destinatário certo');
 }, false);
+
+teste('avisar-novidades [seg 8c]: login do admin faz a faxina dos registros com fim há mais de 7 dias, sem o CLI', function (): void {
+    $a = Ambiente::novo();
+    $dir = $a->priv . '/envios-novidades';
+    mkdir($dir, 0700, true);
+    $agora = time();
+    file_put_contents($dir . '/antigo.json', json_encode(['codigos' => ['x'], 'fim' => $agora - 30 * 86400]));
+    file_put_contents($dir . '/recente.json', json_encode(['codigos' => ['y'], 'fim' => $agora - 86400]));
+    igual(200, $a->entrar()->get('/api/sessao.php')->status, 'o admin entra');
+    verdadeiro(!is_file($dir . '/antigo.json'), 'o registro de 30 dias saiu no login');
+    verdadeiro(is_file($dir . '/recente.json'), 'o de 1 dia fica');
+    $a->parar();
+});
+
+teste('avisar-novidades [seg 8c]: registro ilegível não derruba o login do admin (a faxina no login é best effort)', function (): void {
+    $a = Ambiente::novo();
+    $dir = $a->priv . '/envios-novidades';
+    mkdir($dir, 0700, true);
+    file_put_contents($dir . '/ruim.json', '{nao é json');
+    igual(200, $a->entrar()->get('/api/sessao.php')->status, 'o admin entra mesmo assim');
+    $a->parar();
+});

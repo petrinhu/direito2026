@@ -28,9 +28,6 @@ const D26_AVISAR_TECNICA = 'Melhoria técnica';
 const D26_AVISAR_LOTE = 20;
 const D26_AVISAR_PAUSA_S = 60;
 const D26_AVISAR_SUBTETO = 40;
-const D26_AVISAR_REGISTRO_S = 7 * 86400;
-const D26_AVISAR_DIRETORIO = 'envios-novidades';
-const D26_AVISAR_ULTIMO = 'ultimo.json';
 
 /** Código do registro de envios: derivado do uid, por outra chave que a do token de descadastro (nunca o e-mail). */
 function d26_avisar_codigo(string $uid): string
@@ -133,7 +130,7 @@ function d26_avisar_hash(string $versao, string $assunto, array $itens, array $c
 /** Versão do último envio concluído, ou null (1º envio). Corrompido lança, nunca vira 1º envio por engano. */
 function d26_avisar_ultimo(string $dir): ?string
 {
-    $arquivo = $dir . '/' . D26_AVISAR_ULTIMO;
+    $arquivo = $dir . '/' . D26_NOVIDADES_ULTIMO;
     if (!is_file($arquivo)) {
         return null;
     }
@@ -144,16 +141,16 @@ function d26_avisar_ultimo(string $dir): ?string
 /** Estado comum ao simular e ao enviar: nada sai daqui. */
 function d26_avisar_preparar(array $o): array
 {
-    $dir = $o['priv'] . '/' . D26_AVISAR_DIRETORIO;
+    $dir = $o['priv'] . '/' . D26_NOVIDADES_DIRETORIO;
     if (is_dir($dir)) {
-        d26_avisar_faxina($dir, $o['agora']); // D7: registro com fim há mais de 7 dias sai, só dentro de envios-novidades
+        d26_novidades_faxina($dir, $o['agora']); // D7: registro com fim há mais de 7 dias sai, só dentro de envios-novidades
     }
     $ultimo = d26_avisar_ultimo($dir);
     $corpo = d26_avisar_corpo($o['historico'], $o['versaoNoAr'], $ultimo);
     $triagem = d26_avisar_triagem($o['contas'], $o['somenteAdmin']);
     $codigos = array_map(static fn (array $a): string => d26_avisar_codigo($a['uid']), $triagem['alvos']);
     $hash = $corpo === null ? '' : d26_avisar_hash($corpo['versao'], $corpo['assunto'], $corpo['itens'], $codigos, $ultimo === null);
-    $registro = $o['somenteAdmin'] ? ['codigos' => [], 'fim' => null] : d26_avisar_registro_ler($dir, $hash);
+    $registro = $o['somenteAdmin'] ? ['codigos' => [], 'fim' => null] : d26_novidades_registro_ler($dir, $hash);
     return ['dir' => $dir, 'ultimo' => $ultimo, 'corpo' => $corpo, 'triagem' => $triagem, 'hash' => $hash, 'registro' => $registro];
 }
 
@@ -207,15 +204,6 @@ function d26_avisar_texto_simular(array $resumo): string
         'hash: ' . $resumo['hash'],
     ];
     return implode("\n", $linhas) . "\n";
-}
-
-/** Registro de envios de um corpo (hash): codigos (derivados do uid) e fim (instante, ou null em curso). */
-function d26_avisar_registro_ler(string $dir, string $hash): array
-{
-    $arquivo = $dir . '/' . $hash . '.json';
-    $dados = d26_ler_json($arquivo, ['codigos' => [], 'fim' => null]);
-    $dados['codigos'] = array_values(array_filter((array) ($dados['codigos'] ?? []), 'is_string'));
-    return $dados;
 }
 
 /** Grava o registro com modo 600 e atômico, antes de cada envio: falha no meio não repete, só perde um aviso. */
@@ -336,7 +324,7 @@ function d26_avisar_enviar_sob_trava(array $o, array $p, array $res, $trava): ar
         if (!($lerPreferencia)($alvo['login'])) {
             continue; // o aluno desligou (ou saiu da conta) depois da triagem: não recebe o envio seguinte
         }
-        $registro = $somente ? $p['registro'] : d26_avisar_registro_ler($p['dir'], $p['hash']);
+        $registro = $somente ? $p['registro'] : d26_novidades_registro_ler($p['dir'], $p['hash']);
         $vistos = array_flip($registro['codigos']);
         $codigo = d26_avisar_codigo($alvo['uid']);
         if (!$somente && isset($vistos[$codigo])) {
@@ -399,7 +387,7 @@ function d26_avisar_ultimo_gravar(string $dir, string $versao, string $hash): vo
     }
     $antiga = umask(0077);
     try {
-        d26_escrever_atomico($dir . '/' . D26_AVISAR_ULTIMO, json_encode(['versao' => $versao, 'hash' => $hash], JSON_THROW_ON_ERROR));
+        d26_escrever_atomico($dir . '/' . D26_NOVIDADES_ULTIMO, json_encode(['versao' => $versao, 'hash' => $hash], JSON_THROW_ON_ERROR));
     } finally {
         umask($antiga);
     }
@@ -410,11 +398,11 @@ function d26_avisar_envio_aberto(string $dir, string $hashAtual): bool
 {
     foreach (glob($dir . '/*.json') ?: [] as $arq) {
         $nome = basename($arq, '.json');
-        if ($nome === basename(D26_AVISAR_ULTIMO, '.json') || $nome === $hashAtual) {
+        if ($nome === basename(D26_NOVIDADES_ULTIMO, '.json') || $nome === $hashAtual) {
             continue;
         }
         try {
-            $registro = d26_avisar_registro_ler($dir, $nome);
+            $registro = d26_novidades_registro_ler($dir, $nome);
         } catch (D26Indisponivel) {
             return true;
         }
@@ -423,40 +411,6 @@ function d26_avisar_envio_aberto(string $dir, string $hashAtual): bool
         }
     }
     return false;
-}
-
-/** Apaga, só dentro de $dir, os registros que a poda não mantém (fim há mais de 7 dias). Corrompido fica. */
-function d26_avisar_faxina(string $dir, int $agora): void
-{
-    $registros = [];
-    foreach (glob($dir . '/*.json') ?: [] as $arq) {
-        $nome = basename($arq, '.json');
-        if ($nome === basename(D26_AVISAR_ULTIMO, '.json')) {
-            continue;
-        }
-        try {
-            $registros[$nome] = d26_avisar_registro_ler($dir, $nome);
-        } catch (D26Indisponivel) {
-            continue;
-        }
-    }
-    foreach (array_keys(array_diff_key($registros, d26_avisar_podar($registros, $agora))) as $nome) {
-        $arq = $dir . '/' . $nome . '.json';
-        if (is_file($arq) && realpath(dirname($arq)) === realpath($dir)) {
-            unlink($arq);
-        }
-    }
-}
-
-/**
- * Poda pura: tira o registro cujo fim faz mais de 7 dias. Registro em curso (fim null) fica.
- *
- * @param array<string, array{codigos: list<string>, fim: ?int}> $registros
- * @return array<string, array{codigos: list<string>, fim: ?int}>
- */
-function d26_avisar_podar(array $registros, int $agora): array
-{
-    return array_filter($registros, static fn (array $r): bool => !(is_int($r['fim'] ?? null) && $r['fim'] < $agora - D26_AVISAR_REGISTRO_S));
 }
 
 /**

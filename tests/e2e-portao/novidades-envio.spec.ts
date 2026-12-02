@@ -86,7 +86,14 @@ function versaoNoAr(numero: number): string {
 
 /** Roda a CLI no privado sintético. Lança se a CLI sair com código diferente de zero. */
 function cli(args: string[]): string {
-  return execFileSync('php', [CLI, PRIVADO, ...args], { encoding: 'utf8', stdio: 'pipe' });
+  // I-1: --smtp-local só roda com D26_E2E=1 e com o marcador do privado sintético (o CLI recusa sem os dois).
+  garantirAmbienteSeguro();
+  writeFileSync(join(PRIVADO, 'e2e-sintetico.marcador'), 'sintetico\n');
+  return execFileSync('php', [CLI, PRIVADO, ...args], {
+    encoding: 'utf8',
+    stdio: 'pipe',
+    env: { ...process.env, D26_E2E: '1' }
+  });
 }
 
 /** Saída da CLI em que o envio falha: devolve o código de saída, sem lançar. */

@@ -21,6 +21,9 @@ function smtpLocalPrivadoComEnvio(): array
     file_put_contents($arquivo, json_encode($dados, JSON_THROW_ON_ERROR));
     file_put_contents($priv . '/' . D26_SMTP_LOGIN_ARQUIVO, 'caixa-dona@example.com');
     file_put_contents($priv . '/' . D26_SMTP_SENHA_ARQUIVO, 'senha-smtp-sintetica-do-teste');
+    // I-1: o --smtp-local só roda com D26_E2E=1 e com o marcador de privado sintético (nunca no servidor)
+    file_put_contents($priv . '/' . D26_E2E_MARCADOR, "sintetico\n");
+    putenv('D26_E2E=1');
     chmod($priv . '/' . D26_SMTP_LOGIN_ARQUIVO, 0600);
     chmod($priv . '/' . D26_SMTP_SENHA_ARQUIVO, 0600);
     d26_novidades_chave_criar($priv);
@@ -90,3 +93,39 @@ teste('cli avisar-novidades --smtp-local=<porta>: a entrega vai para o SMTP fals
     naoContem('ana@teste.drpetrus.top', $out . $err, 'endereço não impresso');
     apagarArvore($dir);
 }, false, true);
+
+// ---- I-1 (CISO 2ª rev., 01/12): --smtp-local nunca lê a senha real nem grava estado real ----------------------
+
+teste('cli avisar-novidades [I-1]: --smtp-local sem D26_E2E=1 recusa antes de ler a senha e de conectar', function (): void {
+    [$dir, $priv, $versao] = smtpLocalPrivadoComEnvio();
+    $hash = smtpLocalHash($priv, $versao);
+    putenv('D26_E2E');
+    [$proc, $pipes, $porta, $conversa] = smtpLocalFalso($dir);
+    [$rc, $out, $err] = rodarCliScript('avisar-novidades.php', [$priv, '--versao=' . $versao, '--enviar', '--confirmar=' . $hash, '--smtp-local=' . $porta], '');
+    fclose($pipes[1]);
+    proc_terminate($proc);
+    proc_close($proc);
+    verdadeiro($rc !== 0, 'recusa sem a variável');
+    contem('D26_E2E', $err, 'a mensagem diz o motivo');
+    verdadeiro((glob($conversa . '.*') ?: []) === [], 'nenhuma conexão');
+    verdadeiro(!is_file($priv . '/envios-novidades/' . D26_NOVIDADES_ULTIMO), 'não gravou ultimo.json');
+    apagarArvore($dir);
+}, false, true);
+
+teste('cli avisar-novidades [I-1]: --smtp-local com a variável, mas em privado SEM o marcador sintético, recusa e não grava estado', function (): void {
+    [$dir, $priv, $versao] = smtpLocalPrivadoComEnvio();
+    $hash = smtpLocalHash($priv, $versao);
+    unlink($priv . '/' . D26_E2E_MARCADOR);
+    [$proc, $pipes, $porta, $conversa] = smtpLocalFalso($dir);
+    [$rc, $out, $err] = rodarCliScript('avisar-novidades.php', [$priv, '--versao=' . $versao, '--enviar', '--confirmar=' . $hash, '--smtp-local=' . $porta], '');
+    fclose($pipes[1]);
+    proc_terminate($proc);
+    proc_close($proc);
+    verdadeiro($rc !== 0, 'recusa sem o marcador');
+    verdadeiro((glob($conversa . '.*') ?: []) === [], 'nenhuma conexão, nenhuma senha lida');
+    verdadeiro(!is_file($priv . '/envios-novidades/' . D26_NOVIDADES_ULTIMO), 'não consumiu o 1º envio');
+    verdadeiro(!is_file($priv . '/novidades-contagens.jsonl'), 'não gravou contagens');
+    naoContem('senha-smtp-sintetica-do-teste', $out . $err, 'senha fora da saída');
+    apagarArvore($dir);
+}, false, true);
+

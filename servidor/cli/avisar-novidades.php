@@ -29,6 +29,8 @@ const D26_AVISAR_TECNICA = 'Melhoria técnica';
 const D26_AVISAR_LOTE = 20;
 const D26_AVISAR_PAUSA_S = 60;
 const D26_AVISAR_SUBTETO = 40;
+/** Marcador que só um privado sintético de teste tem (I-1): sem ele, --smtp-local recusa. Nunca no servidor. */
+const D26_E2E_MARCADOR = 'e2e-sintetico.marcador';
 
 /** Código do registro de envios: derivado do uid, por outra chave que a do token de descadastro (nunca o e-mail). */
 function d26_avisar_codigo(string $uid): string
@@ -552,6 +554,11 @@ function d26_avisar_principal(array $argv): int
     // Só para o teste do e2e: o SMTP falso em loopback. Sem a flag, o envio segue o caminho de produção.
     $transporte = null;
     if (array_key_exists('smtp-local', $opc)) {
+        // I-1: a senha que este modo usa é a do privado sintético de teste. Sem D26_E2E=1 e sem o marcador, recusa
+        // ANTES de ler smtp.senha (correio.php lê a senha do privado) e antes de qualquer conexão ou gravação.
+        if (getenv('D26_E2E') !== '1' || !is_file($priv . '/' . D26_E2E_MARCADOR)) {
+            d26_cli_falha($cmd, '--smtp-local recusado: só com D26_E2E=1 e privado sintético de teste (nunca no servidor)');
+        }
         $porta = $opc['smtp-local'];
         $loopback = preg_match('/^[1-9][0-9]{0,4}$/D', $porta) === 1 ? d26_correio_loopback('tcp://127.0.0.1:' . $porta) : null;
         if ($loopback === null) {

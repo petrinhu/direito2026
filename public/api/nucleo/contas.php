@@ -868,7 +868,7 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
 {
     // $emailLido: o e-mail da conta alvo lido DENTRO do lock, só no 'redefinir' (P9: o E3 não pode ler o e-mail depois do lock).
     $emailLido = null;
-    $excluidas = []; // N-6: contas excluídas nesta ação; a linha sai depois da gravação
+    $excluidas = []; // N-6: contas excluídas nesta ação; a limpeza delas roda sob a trava, antes de a conta sair do usuarios.json (N-10)
     $resultado = d26_atualizar_json(
         d26_contas_arquivo($priv),
         D26_CONTAS_PADRAO,

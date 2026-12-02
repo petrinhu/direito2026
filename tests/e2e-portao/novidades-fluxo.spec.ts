@@ -16,7 +16,7 @@ const PAGINA_DESCADASTRO = '/api/novidades-parar.php';
 const TEXTO_FEITO = 'Pronto. Você não vai mais receber os avisos de novidades por e-mail.';
 const TEXTO_INVALIDO = 'Este link não é válido.';
 const BOTAO_DESCADASTRO = 'Não receber mais estes avisos';
-const ROTULO_CONTA = 'Receber e-mail de novidades';
+const ROTULO_CONTA = 'Receber as novidades do site por e-mail';
 const ROTULO_PERGUNTA = 'Receber as novidades do site por e-mail';
 
 interface ContaCrua {

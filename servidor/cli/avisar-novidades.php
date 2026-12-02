@@ -11,7 +11,8 @@ declare(strict_types=1);
  * --simular não conecta. Mostra assunto, corpo, número de destinatários, excluídos por motivo e o hash. Nunca mostra
  * endereço. --enviar sem --confirmar igual ao hash do --simular recusa e não envia nada. A chave geral
  * (PRIV/avisos-novidades.json) precisa estar ligada. Lote de 20 com pausa de 60 s. Sub-teto 'novidades' de 40 por 24 h
- * dentro do teto total do site. Retoma sem repetir: o registro guarda o código derivado do uid, nunca o e-mail.
+ * dentro do teto total do site. Retoma sem repetir (B-1): o registro é por versão e guarda o código derivado do uid,
+ * nunca o e-mail; a retomada com outro hash (aluno que saiu ou entrou) conta quem já recebeu em todas as versões da janela.
  *
  * Saídas: 0 concluiu ou simulou; 1 recusou ou falhou; 2 parou no teto (retoma no dia seguinte, com o mesmo hash).
  * Nenhum endereço sai na saída nem no erros.log.
@@ -93,11 +94,7 @@ function d26_avisar_corpo(array $historico, string $versaoNoAr, ?string $ultimo)
     $itens = [];
     foreach ($historico as $entrada) {
         $versao = (string) ($entrada['versao'] ?? '');
-        if ($ultimo === null) {
-            if ($versao !== $versaoNoAr) {
-                continue;
-            }
-        } elseif (version_compare($versao, $ultimo, '<=') || version_compare($versao, $versaoNoAr, '>')) {
+        if (!d26_avisar_no_corpo($versao, $versaoNoAr, $ultimo)) {
             continue;
         }
         foreach ((array) ($entrada['novidades'] ?? []) as $item) {
@@ -110,6 +107,61 @@ function d26_avisar_corpo(array $historico, string $versaoNoAr, ?string $ultimo)
         return null;
     }
     return ['versao' => $versaoNoAr, 'assunto' => D26_AVISAR_ASSUNTO, 'itens' => $itens];
+}
+
+/** Uma versão entra no corpo? Sem $ultimo (1º envio), só a versão no ar; depois, as versões após o último envio, até a no ar. */
+function d26_avisar_no_corpo(string $versao, string $versaoNoAr, ?string $ultimo): bool
+{
+    if ($ultimo === null) {
+        return $versao === $versaoNoAr;
+    }
+    return !(version_compare($versao, $ultimo, '<=') || version_compare($versao, $versaoNoAr, '>'));
+}
+
+/**
+ * Versões cujo registro de envios conta para a dedupe deste envio: as do corpo, mais a versão no ar.
+ *
+ * @param list<array{versao?: mixed}> $historico
+ * @return list<string>
+ */
+function d26_avisar_janela(array $historico, string $versaoNoAr, ?string $ultimo): array
+{
+    $janela = [$versaoNoAr];
+    foreach ($historico as $entrada) {
+        $versao = (string) ($entrada['versao'] ?? '');
+        if ($versao !== '' && d26_avisar_no_corpo($versao, $versaoNoAr, $ultimo)) {
+            $janela[] = $versao;
+        }
+    }
+    return array_values(array_unique($janela));
+}
+
+/**
+ * Nome do registro de envios de UMA versão. Derivado por hash: a versão vem do versao.json e nunca entra crua no
+ * nome do arquivo. A trava do envio usa o mesmo nome.
+ */
+function d26_avisar_nome_registro(string $versao): string
+{
+    return 'v' . hash('sha256', 'envio-versao' . "\0" . $versao);
+}
+
+/**
+ * Conjunto de códigos que já receberam, contando TODAS as versões da janela (B-1: por versão, não por hash). Assim,
+ * uma retomada com outro hash (outro conjunto de destinatários) nunca reenvia a quem já recebeu, e um V2 publicado
+ * no meio de um envio de V não repete V. Registro ilegível lança D26Indisponivel (falha fechada).
+ *
+ * @param list<string> $janela
+ * @return array<string, true>
+ */
+function d26_avisar_ja_enviados(string $dir, array $janela): array
+{
+    $vistos = [];
+    foreach ($janela as $versao) {
+        foreach (d26_novidades_registro_ler($dir, d26_avisar_nome_registro($versao))['codigos'] as $codigo) {
+            $vistos[$codigo] = true;
+        }
+    }
+    return $vistos;
 }
 
 /**
@@ -147,8 +199,12 @@ function d26_avisar_preparar(array $o): array
     $triagem = d26_avisar_triagem($o['contas'], $o['somenteAdmin']);
     $codigos = array_map(static fn (array $a): string => d26_avisar_codigo($a['uid']), $triagem['alvos']);
     $hash = $corpo === null ? '' : d26_avisar_hash($corpo['versao'], $corpo['assunto'], $corpo['itens'], $codigos, $ultimo === null);
-    $registro = $o['somenteAdmin'] ? ['codigos' => [], 'fim' => null] : d26_novidades_registro_ler($dir, $hash);
-    return ['dir' => $dir, 'ultimo' => $ultimo, 'corpo' => $corpo, 'triagem' => $triagem, 'hash' => $hash, 'registro' => $registro];
+    $nome = d26_avisar_nome_registro($o['versaoNoAr']);
+    $janela = d26_avisar_janela($o['historico'], $o['versaoNoAr'], $ultimo);
+    $registro = $o['somenteAdmin'] ? ['codigos' => [], 'fim' => null] : d26_novidades_registro_ler($dir, $nome);
+    $vistos = $o['somenteAdmin'] ? [] : d26_avisar_ja_enviados($dir, $janela);
+    return ['dir' => $dir, 'ultimo' => $ultimo, 'corpo' => $corpo, 'triagem' => $triagem, 'hash' => $hash,
+        'nome' => $nome, 'janela' => $janela, 'registro' => $registro, 'vistos' => $vistos];
 }
 
 /**
@@ -159,10 +215,9 @@ function d26_avisar_preparar(array $o): array
 function d26_avisar_simular(array $o): array
 {
     $p = d26_avisar_preparar($o);
-    $vistos = array_flip($p['registro']['codigos']);
     $ja = 0;
     foreach ($p['triagem']['alvos'] as $alvo) {
-        if (!$o['somenteAdmin'] && isset($vistos[d26_avisar_codigo($alvo['uid'])])) {
+        if (!$o['somenteAdmin'] && isset($p['vistos'][d26_avisar_codigo($alvo['uid'])])) {
             $ja++;
         }
     }
@@ -203,15 +258,15 @@ function d26_avisar_texto_simular(array $resumo): string
     return implode("\n", $linhas) . "\n";
 }
 
-/** Grava o registro com modo 600 e atômico, antes de cada envio: falha no meio não repete, só perde um aviso. */
-function d26_avisar_registro_gravar(string $dir, string $hash, array $registro): void
+/** Grava o registro da versão (nome por d26_avisar_nome_registro) com modo 600 e atômico, antes de cada envio. */
+function d26_avisar_registro_gravar(string $dir, string $nome, array $registro): void
 {
     if (!is_dir($dir)) {
         mkdir($dir, 0700, true);
     }
     $antiga = umask(0077);
     try {
-        d26_escrever_atomico($dir . '/' . $hash . '.json', json_encode($registro, JSON_THROW_ON_ERROR));
+        d26_escrever_atomico($dir . '/' . $nome . '.json', json_encode($registro, JSON_THROW_ON_ERROR));
     } finally {
         umask($antiga);
     }
@@ -254,9 +309,9 @@ function d26_avisar_enviar(array $o): array
     // I1: o endpoint público só LÊ a chave. Quem a cria antes do 1º envio é este CLI, explicitamente.
     d26_novidades_chave_criar($o['priv']);
     $somente = $o['somenteAdmin'];
-    // SEG2: a trava por hash vale durante todo o envio. Outro CLI com o mesmo hash recusa, sem esperar.
-    // Invariante: só um processo grava o registro deste hash por vez, e a releitura abaixo vê o que o outro gravou.
-    $trava = $somente ? null : d26_avisar_trava($p['dir'], $p['hash']);
+    // SEG2/B-1: a trava é por VERSÃO. Invariante: só um processo grava o registro desta versão por vez; dois hashes da
+    // mesma versão (H1 e H2) nunca rodam juntos, senão duplicariam. Outro processo da versão recusa, sem esperar.
+    $trava = $somente ? null : d26_avisar_trava($p['dir'], $p['nome']);
     if (!$somente && $trava === null) {
         $res['parou'] = 'trava-ocupada';
         return $res;
@@ -323,8 +378,10 @@ function d26_avisar_trava(string $dir, string $hash)
 }
 
 /**
- * Laço do envio, sempre com a trava do hash (ou somente-admin). Antes de cada destinatário relê: o registro, a chave
- * geral e a preferência da conta. Assim, "param na hora" vale no meio do lote e nenhum código sai duas vezes.
+ * Laço do envio, sempre com a trava da versão (ou somente-admin). B-1: o dedupe conta quem já recebeu em TODAS as
+ * versões da janela, então uma retomada com outro hash segue do ponto certo. M-1: antes de cada envio, a pausa de lote
+ * vem primeiro, e só depois relê a chave geral e a preferência da conta; a cota é reservada depois dessas releituras,
+ * para que uma parada não consuma cota à toa.
  *
  * @param array<string, mixed> $o
  * @param array<string, mixed> $p
@@ -335,15 +392,16 @@ function d26_avisar_trava(string $dir, string $hash)
 function d26_avisar_enviar_sob_trava(array $o, array $p, array $res, $trava): array
 {
     $somente = $o['somenteAdmin'];
-    if (!$somente && d26_avisar_envio_aberto($p['dir'], $p['hash'], $p['corpo']['versao'], (int) $o['agora'])) {
-        $res['parou'] = 'outro-envio-aberto';
-        return $res;
-    }
     $lerGeral = $o['lerGeral'] ?? static fn (): bool => $o['geralLigada'] === true;
     $lerPreferencia = $o['lerPreferencia'] ?? static fn (string $login): bool => true;
     $lote = 0;
     $registro = $p['registro'];
+    $vistos = $p['vistos'];
     foreach ($p['triagem']['alvos'] as $alvo) {
+        if ($lote === D26_AVISAR_LOTE) {
+            ($o['pausa'])(D26_AVISAR_PAUSA_S);
+            $lote = 0;
+        }
         if (($lerGeral)() !== true) {
             $res['parou'] = 'desligada';
             break;
@@ -351,30 +409,27 @@ function d26_avisar_enviar_sob_trava(array $o, array $p, array $res, $trava): ar
         if (!($lerPreferencia)($alvo['login'])) {
             continue; // o aluno desligou (ou saiu da conta) depois da triagem: não recebe o envio seguinte
         }
-        $registro = $somente ? $p['registro'] : d26_novidades_registro_ler($p['dir'], $p['hash']);
-        $vistos = array_flip($registro['codigos']);
+        if (!$somente) {
+            $vistos = d26_avisar_ja_enviados($p['dir'], $p['janela']);
+        }
         $codigo = d26_avisar_codigo($alvo['uid']);
         if (!$somente && isset($vistos[$codigo])) {
             $res['ja']++;
             continue;
         }
         // SEG2 (6): o total vem antes da sub-cota, para que uma parada no total não consuma a sub-cota de 40.
-        if (!d26_correio_reservar_total($o['priv'], $o['agora'])) {
+        if (!d26_correio_reservar_total($o['escrita'] ?? $o['priv'], $o['agora'])) {
             $res['parou'] = 'teto-total';
             break;
         }
-        if (!d26_avisar_reservar_subteto($o['priv'], $o['agora'])) {
+        if (!d26_avisar_reservar_subteto($o['escrita'] ?? $o['priv'], $o['agora'])) {
             $res['parou'] = 'teto-sub';
             break;
-        }
-        if ($lote === D26_AVISAR_LOTE) {
-            ($o['pausa'])(D26_AVISAR_PAUSA_S);
-            $lote = 0;
         }
         if (!$somente) {
             $registro['codigos'][] = $codigo;
             $vistos[$codigo] = true;
-            d26_avisar_registro_gravar($p['dir'], $p['hash'], d26_avisar_marcado($registro, $p['corpo']['versao'], $o['agora']));
+            d26_avisar_registro_gravar($p['dir'], $p['nome'], d26_avisar_marcado($registro, $p['corpo']['versao'], $o['agora']));
         }
         try {
             $msg = ($o['montadora'])([
@@ -386,7 +441,7 @@ function d26_avisar_enviar_sob_trava(array $o, array $p, array $res, $trava): ar
             ]);
             ($o['enviar'])($msg);
         } catch (Throwable $e) {
-            d26_log_erro_em($o['priv'], 'novidades', 'envio-' . $e::class);
+            d26_log_erro_em($o['escrita'] ?? $o['priv'], 'novidades', 'envio-' . $e::class);
             // SEG2 (7): falha de SMTP depois do DATA, sem código do servidor, é ambígua: a mensagem pode ter sido aceita.
             // Conta como enviada e o código fica no registro, sem reenvio. Um código do servidor (554 etc.) é recusa
             // definitiva: esse código sai do registro e o aluno recebe na retomada.
@@ -396,7 +451,7 @@ function d26_avisar_enviar_sob_trava(array $o, array $p, array $res, $trava): ar
             } else {
                 if (!$somente) {
                     $registro['codigos'] = array_values(array_filter($registro['codigos'], static fn (string $c): bool => $c !== $codigo));
-                    d26_avisar_registro_gravar($p['dir'], $p['hash'], d26_avisar_marcado($registro, $p['corpo']['versao'], $o['agora']));
+                    d26_avisar_registro_gravar($p['dir'], $p['nome'], d26_avisar_marcado($registro, $p['corpo']['versao'], $o['agora']));
                 }
                 $res['falhas']++;
             }
@@ -408,7 +463,7 @@ function d26_avisar_enviar_sob_trava(array $o, array $p, array $res, $trava): ar
     }
     if ($res['parou'] === null && !$somente) {
         $registro['fim'] = $o['agora'];
-        d26_avisar_registro_gravar($p['dir'], $p['hash'], d26_avisar_marcado($registro, $p['corpo']['versao'], $o['agora']));
+        d26_avisar_registro_gravar($p['dir'], $p['nome'], d26_avisar_marcado($registro, $p['corpo']['versao'], $o['agora']));
         d26_avisar_ultimo_gravar($p['dir'], $p['corpo']['versao'], $p['hash']);
     }
     return $res;
@@ -426,37 +481,6 @@ function d26_avisar_ultimo_gravar(string $dir, string $versao, string $hash): vo
     } finally {
         umask($antiga);
     }
-}
-
-/**
- * Recusa o envio se há registro EM CURSO da MESMA versão, com último toque dentro de 7 dias. Outra versão não bloqueia.
- * Falha fechada: registro ilegível recusa; registro sem versão, ou sem toque, conta como da mesma versão e recente.
- * Nunca mostra endereço.
- */
-function d26_avisar_envio_aberto(string $dir, string $hashAtual, string $versaoAtual, int $agora): bool
-{
-    foreach (glob($dir . '/*.json') ?: [] as $arq) {
-        $nome = basename($arq, '.json');
-        if ($nome === basename(D26_NOVIDADES_ULTIMO, '.json') || $nome === $hashAtual) {
-            continue;
-        }
-        try {
-            $registro = d26_novidades_registro_ler($dir, $nome);
-        } catch (D26Indisponivel) {
-            return true;
-        }
-        if (($registro['fim'] ?? null) !== null) {
-            continue;
-        }
-        if (is_string($registro['versao'] ?? null) && $registro['versao'] !== $versaoAtual) {
-            continue;
-        }
-        if (is_int($registro['toque'] ?? null) && $registro['toque'] < $agora - D26_NOVIDADES_REGISTRO_S) {
-            continue;
-        }
-        return true;
-    }
-    return false;
 }
 
 /** Marca o registro com a versão e o último toque antes de cada gravação (o toque renova a janela de 7 dias). */

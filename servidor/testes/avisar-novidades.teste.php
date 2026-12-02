@@ -421,7 +421,8 @@ teste('avisar-novidades [seg 2]: falha no 2º envio não grava o código dele; n
     $r1 = d26_avisar_enviar(array_merge($falha, ['hashConfirmar' => $hash]));
     igual('falha', $r1['parou'], 'parou na falha');
     igual(1, $r1['falhas'], 'uma falha contada');
-    $registro = (string) @file_get_contents($priv . '/envios-novidades/' . $hash . '.json');
+    $registro = (string) @file_get_contents($priv . '/envios-novidades/' . d26_avisar_nome_registro('1.2.0.0') . '.json');
+    verdadeiro($registro !== '', 'o registro da versão existe (senão o naoContem abaixo vira vácuo)');
     naoContem(d26_avisar_codigo(sprintf('%032x', 2)), $registro, 'código do 2º não ficou gravado');
     $r2 = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
     igual(null, $r2['parou'], 'retoma e conclui');
@@ -447,19 +448,20 @@ teste('avisar-novidades [seg 3]: registro em curso de OUTRA versão não recusa 
     igual(2, count($enviados), 'a versão nova sai para os dois');
 }, false);
 
-teste('avisar-novidades [seg 3]: registro em curso da MESMA versão, com toque dentro de 7 dias, recusa --enviar, sem endereço', function (): void {
+teste('avisar-novidades [B-1]: registro em curso da MESMA versão (nome por versão) é RETOMADO, não recusado: quem consta não recebe', function (): void {
     $priv = dirTemporario() . '/privado';
     mkdir($priv . '/envios-novidades', 0700, true);
     $agora = 1_800_000_000;
-    file_put_contents($priv . '/envios-novidades/' . str_repeat('a', 64) . '.json',
+    file_put_contents($priv . '/envios-novidades/' . d26_avisar_nome_registro('1.2.0.0') . '.json',
         json_encode(['codigos' => [d26_avisar_codigo(sprintf('%032x', 1))], 'fim' => null, 'versao' => '1.2.0.0', 'toque' => $agora - 60]));
     $enviados = [];
     $pausas = [];
     $base = avisarOpcoes($priv, [avisarConta(1), avisarConta(2)], $enviados, $pausas, ['agora' => $agora]);
     $hash = d26_avisar_simular($base)['hash'];
     $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
-    igual('outro-envio-aberto', $r['parou'], 'recusa com mensagem própria');
-    igual([], $enviados, 'zero envio');
+    igual(null, $r['parou'], 'a retomada da mesma versão segue, sem recusa');
+    igual(1, $r['ja'], 'aluno1 já consta no registro e não recebe de novo');
+    igual(['aluno2@dominio-de-teste.teste.drpetrus.top'], array_column($enviados, 'destinatario'), 'só o aluno 2 sai');
     naoContem('aluno1@dominio-de-teste.teste.drpetrus.top', json_encode($r), 'sem endereço no resultado');
 }, false);
 
@@ -488,7 +490,7 @@ teste('avisar-novidades [seg 3]: o registro grava a versão e o último toque, a
     $base = avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas, ['agora' => $agora]);
     $hash = d26_avisar_simular($base)['hash'];
     d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
-    $reg = json_decode((string) file_get_contents($priv . '/envios-novidades/' . $hash . '.json'), true);
+    $reg = json_decode((string) file_get_contents($priv . '/envios-novidades/' . d26_avisar_nome_registro('1.2.0.0') . '.json'), true);
     igual('1.2.0.0', $reg['versao'] ?? null, 'versão gravada');
     igual($agora, $reg['toque'] ?? null, 'último toque gravado');
     igual($agora, $reg['fim'] ?? null, 'fim gravado');
@@ -721,7 +723,7 @@ teste('avisar-novidades [seg 2a]: envio com a trava de outro processo ocupada re
     $base = avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas);
     $hash = d26_avisar_simular($base)['hash'];
     mkdir($priv . '/envios-novidades', 0700, true);
-    $outro = fopen($priv . '/envios-novidades/' . $hash . '.lock', 'c');
+    $outro = fopen($priv . '/envios-novidades/' . d26_avisar_nome_registro('1.2.0.0') . '.lock', 'c');
     flock($outro, LOCK_EX);
     $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
     flock($outro, LOCK_UN);
@@ -740,10 +742,10 @@ teste('avisar-novidades [seg 2b]: registro relido sob a trava: o aluno que já c
     $dir = $priv . '/envios-novidades';
     d26_avisar_enviar(array_merge($base, [
         'hashConfirmar' => $hash,
-        'enviar' => static function (array $msg) use (&$enviados, $dir, $hash): void {
+        'enviar' => static function (array $msg) use (&$enviados, $dir): void {
             $enviados[] = $msg;
             // outro processo que respeita a trava registra o aluno 2 durante o 1º envio
-            d26_avisar_registro_gravar($dir, $hash, ['codigos' => [d26_avisar_codigo(sprintf('%032x', 2))], 'fim' => null]);
+            d26_avisar_registro_gravar($dir, d26_avisar_nome_registro('1.2.0.0'), ['codigos' => [d26_avisar_codigo(sprintf('%032x', 2))], 'fim' => null]);
         },
     ]));
     igual(1, count($enviados), 'só o aluno 1 sai');
@@ -865,3 +867,68 @@ teste('avisar-novidades [seg 8c]: a tela de entrada (acesso.php) do admin també
     verdadeiro(!is_file($dir . '/antigo.json'), 'o registro de 30 dias saiu pelo acesso.php');
     $a->parar();
 });
+
+// ---- B-1 (CISO 2ª rev., 01/12): retomada depois de parada, com saída e entrada no meio --------------------------
+
+teste('avisar-novidades [B-1]: parada no sub-teto, aluno que já recebeu sai e aluno novo entra: a retomada conclui sem repetir', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $contas = [];
+    for ($i = 1; $i <= 45; $i++) {
+        $contas[] = avisarConta($i);
+    }
+    $enviados = [];
+    $pausas = [];
+    $agora = 1_800_000_000;
+    $base = avisarOpcoes($priv, $contas, $enviados, $pausas, ['agora' => $agora]);
+    $h1 = d26_avisar_simular($base)['hash'];
+    $r1 = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $h1]));
+    igual('teto-sub', $r1['parou'], 'parou no sub-teto');
+    igual(40, count($enviados), 'primeiro dia: 40 enviados');
+    // aluno1 já recebeu e sai pelo link; aluno46 entra pela 1ª vez: o conjunto muda e o hash vira H2.
+    $depois = $contas;
+    $depois[0] = avisarConta(1, ['avisoNovidades' => false]);
+    $depois[] = avisarConta(46);
+    $baseDepois = avisarOpcoes($priv, $depois, $enviados, $pausas, ['agora' => $agora + 86401]);
+    $simular = d26_avisar_simular($baseDepois);
+    igual(39, $simular['jaEnviados'], 'simular mostra os já enviados nesta versão (aluno1 saiu)');
+    $h2 = $simular['hash'];
+    verdadeiro($h1 !== $h2, 'o conjunto mudou, então o hash mudou');
+    igual('hash', d26_avisar_enviar(array_merge($baseDepois, ['hashConfirmar' => $h1]))['parou'], 'H1 recusa por hash');
+    $r2 = d26_avisar_enviar(array_merge($baseDepois, ['hashConfirmar' => $h2]));
+    igual(null, $r2['parou'], 'a retomada com H2 conclui, sem recusa por envio aberto');
+    $destinatarios = array_column($enviados, 'destinatario');
+    igual(46, count($destinatarios), 'total: 40 + 6 (aluno41..45 e aluno46)');
+    igual(count($destinatarios), count(array_unique($destinatarios)), 'nenhum endereço repetido');
+    naoContem('aluno2@dominio-de-teste.teste.drpetrus.top', implode(' ', array_slice($destinatarios, 40)), 'quem já recebeu não volta');
+    contem('aluno46@dominio-de-teste.teste.drpetrus.top', implode(' ', array_slice($destinatarios, 40)), 'o aluno novo recebe');
+}, false);
+
+teste('avisar-novidades [B-1]: parada por falha no 2º envio, aluno que recebeu sai e aluno novo entra: a retomada conclui sem repetir', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $contas = [avisarConta(1), avisarConta(2), avisarConta(3)];
+    $enviados = [];
+    $pausas = [];
+    $n = 0;
+    $agora = 1_800_000_000;
+    $base = avisarOpcoes($priv, $contas, $enviados, $pausas, ['agora' => $agora]);
+    $h1 = d26_avisar_simular($base)['hash'];
+    $falha = array_merge($base, ['enviar' => static function (array $msg) use (&$enviados, &$n): void {
+        $n++;
+        if ($n === 2) {
+            throw new D26EnvioFalhou('rcpt');
+        }
+        $enviados[] = $msg;
+    }]);
+    igual('falha', d26_avisar_enviar(array_merge($falha, ['hashConfirmar' => $h1]))['parou'], 'parou na falha');
+    // aluno1 recebeu e sai; aluno4 entra. Com H2 a retomada deve seguir do aluno2 sem reenviar o aluno1.
+    $depois = [avisarConta(1, ['avisoNovidades' => false]), avisarConta(2), avisarConta(3), avisarConta(4)];
+    $baseDepois = avisarOpcoes($priv, $depois, $enviados, $pausas, ['agora' => $agora + 60]);
+    $h2 = d26_avisar_simular($baseDepois)['hash'];
+    $r = d26_avisar_enviar(array_merge($baseDepois, ['hashConfirmar' => $h2]));
+    igual(null, $r['parou'], 'a retomada conclui');
+    $destinatarios = array_column($enviados, 'destinatario');
+    igual(4, count($destinatarios), 'aluno1 (1º envio), aluno2, aluno3 e aluno4, sem repetir');
+    igual(count($destinatarios), count(array_unique($destinatarios)), 'nenhum endereço repetido');
+}, false);

@@ -427,7 +427,9 @@ function d26_avisar_enviar_sob_trava(array $o, array $p, array $res, $trava): ar
     $lerGeral = $o['lerGeral'] ?? static fn (): bool => $o['geralLigada'] === true;
     $lerPreferencia = $o['lerPreferencia'] ?? static fn (string $login): bool => true;
     $lote = 0;
-    $registro = $p['registro'];
+    // N-8: relê o registro SOB a trava. A cópia do preparo é anterior à trava: gravar a partir dela apagaria os códigos
+    // que outro processo gravou entre o preparo e a trava.
+    $registro = $somente ? $p['registro'] : d26_novidades_registro_ler($p['dir'], $p['nome']);
     $registro['primeiro'] = $p['ultimo'] === null; // N-1: marca o registro de 1º envio, para a dedupe das versões seguintes
     $vistos = $p['vistos'];
     foreach ($p['triagem']['alvos'] as $alvo) {

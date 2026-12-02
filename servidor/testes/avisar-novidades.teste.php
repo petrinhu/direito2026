@@ -1043,3 +1043,29 @@ teste('avisar-novidades [N-1]: 1º envio parado na 1.2.0.0, 1.3.0.0 publicada: q
     igual(45, count($destinatarios), 'total: 40 + 5, sem segundo primeiro envio');
     igual(count($destinatarios), count(array_unique($destinatarios)), 'nenhum endereço repetido');
 }, false);
+
+// ---- N-8 (CISO 3ª rev., delta f377c57): o registro é relido sob a trava, não a cópia do preparo ----------------
+
+teste('avisar-novidades [N-8]: registro gravado por outro processo depois do preparo não some na 1ª gravação sob a trava', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $agora = 1_800_000_000;
+    $base = avisarOpcoes($priv, [avisarConta(1), avisarConta(2)], $enviados, $pausas, ['agora' => $agora]);
+    $hash = d26_avisar_simular($base)['hash'];
+    $o = array_merge($base, ['hashConfirmar' => $hash]);
+    $p = d26_avisar_preparar($o);                 // leitura do preparo: registro ainda vazio
+    d26_avisar_registro_gravar($p['dir'], $p['nome'], [ // outro processo, depois do preparo e antes da trava
+        'codigos' => [d26_avisar_codigo(sprintf('%032x', 1))], 'fim' => null, 'versao' => '1.2.0.0', 'toque' => $agora,
+    ]);
+    $trava = d26_avisar_trava($p['dir'], $p['nome']);
+    $r = d26_avisar_enviar_sob_trava($o, $p, ['enviados' => 0, 'ja' => 0, 'falhas' => 0, 'parou' => null, 'hash' => $hash], $trava);
+    flock($trava, LOCK_UN);
+    fclose($trava);
+    igual(null, $r['parou'], 'o envio segue');
+    igual(['aluno2@dominio-de-teste.teste.drpetrus.top'], array_column($enviados, 'destinatario'), 'só o aluno 2 sai');
+    $gravados = d26_novidades_registro_ler($p['dir'], $p['nome'])['codigos'];
+    verdadeiro(in_array(d26_avisar_codigo(sprintf('%032x', 1)), $gravados, true), 'o código do aluno 1 gravado por outro processo continua no registro');
+    verdadeiro(in_array(d26_avisar_codigo(sprintf('%032x', 2)), $gravados, true), 'o código do aluno 2 foi gravado');
+}, false);

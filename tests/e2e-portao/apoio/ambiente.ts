@@ -21,6 +21,7 @@ import {
   writeFileSync
 } from 'node:fs';
 import { dirname, extname, join, relative, sep } from 'node:path';
+import { ambienteDaRaiz, RAIZ_DO_TESTE } from './isolamento';
 import { conteudoRestritoFalso } from '../../unidade/apoio/conteudoRestritoFalso';
 import { conteudoJuriFalso } from '../../unidade/apoio/conteudoJuriFalso';
 import { deflateSync, crc32 } from 'node:zlib';
@@ -30,8 +31,11 @@ import {
   LARGURA_IMAGEM_SINTETICA
 } from './constantes';
 
-/** Raiz do ambiente de teste. Só aceita caminho sob site-login-unico (guarda do rmSync, L-53). */
-export const AMBIENTE = process.env.E2E_PORTAO_AMBIENTE ?? '/var/tmp/site-login-unico/f44/ambiente';
+/**
+ * Raiz do ambiente de teste, uma por worktree (isolamento.ts). Só aceita caminho sob site-login-unico
+ * (guarda do rmSync, L-53). E2E_PORTAO_AMBIENTE sobrescreve.
+ */
+export const AMBIENTE = process.env.E2E_PORTAO_AMBIENTE ?? ambienteDaRaiz(RAIZ_DO_TESTE);
 export const PRIVADO = join(AMBIENTE, 'privado');
 export const APP = join(AMBIENTE, 'app');
 /** SMTP falso (EM-F1): conversas capturadas, uma por conexão, e o roteiro que o próximo falso vai seguir. */

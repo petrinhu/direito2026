@@ -181,6 +181,13 @@ function d26_correio_validar(array $envio): void
     if (str_contains($envio['corpo'], "\0") || strlen($envio['corpo']) > D26_SMTP_CORPO_MAX) {
         throw new D26EnvioFalhou('corpo');
     }
+    // Cabeçalho extra: nome só da lista fechada; valor sem CR, LF, NUL nem outro controle (injeção).
+    foreach ($envio['cabecalhos'] ?? [] as $nome => $valor) {
+        if (!in_array($nome, D26_CORREIO_CABECALHOS_EXTRAS, true)
+            || preg_match('/[\x00-\x1F\x7F]/', $valor) === 1 || $valor === '') {
+            throw new D26EnvioFalhou('cabecalho');
+        }
+    }
 }
 
 /**
@@ -256,12 +263,15 @@ function d26_correio_cabecalho_assunto(string $assunto): string
     return 'Subject: ' . implode("\r\n ", $palavras);
 }
 
+/** Cabeçalhos extras permitidos (lista fechada): descadastro de um clique, RFC 8058. */
+const D26_CORREIO_CABECALHOS_EXTRAS = ['List-Unsubscribe', 'List-Unsubscribe-Post'];
+
 /**
  * Mensagem completa em CRLF, sem o ponto final do DATA. Texto puro em quoted-printable. Remetente exato,
  * sem nome de exibição; Message-ID aleatório no domínio do remetente; Auto-Submitted contra resposta
- * automática (RFC 3834).
+ * automática (RFC 3834). Cabeçalhos extras (opcionais, de D26_CORREIO_CABECALHOS_EXTRAS) vão no fim.
  *
- * @param array{destinatario: string, assunto: string, corpo: string} $envio
+ * @param array{destinatario: string, assunto: string, corpo: string, cabecalhos?: array<string, string>} $envio
  */
 function d26_correio_montar(array $envio): string
 {
@@ -282,6 +292,9 @@ function d26_correio_montar(array $envio): string
         'Content-Transfer-Encoding: quoted-printable',
         'Auto-Submitted: auto-generated',
     ];
+    foreach ($envio['cabecalhos'] ?? [] as $nome => $valor) {
+        $cabecalhos[] = $nome . ': ' . $valor;
+    }
     return implode("\r\n", $cabecalhos) . "\r\n\r\n" . $codificado;
 }
 
@@ -624,7 +637,52 @@ function d26_correio_msg_convite(string $destino, string $login, string $link): 
         . "Se o link não funcionar, copie este código no campo de URL do seu navegador:\n"
         . "{$link}\n\n"
         . "Se você não esperava esta mensagem, pode ignorá-la.\n\n"
-        . "Seu e-mail fica guardado só para enviar links de acesso como este e é apagado quando a conta é excluída. Não responda a este e-mail. Se você responder, a mensagem chega a quem administra o site e é tratada só para atender ao seu pedido.");
+        . "Seu e-mail fica guardado para enviar links de acesso como este e avisos de novidades do site, e é apagado quando a conta é excluída. Se não quiser esses avisos, use o link para parar de receber que vem em cada um. Não responda a este e-mail. Se você responder, a mensagem chega a quem administra o site e é tratada só para atender ao seu pedido.");
+}
+
+/** Assunto do e-mail de novidades (plano de 14/11, verbatim do líder; 45 bytes, cabe numa encoded-word). */
+const D26_CORREIO_ASSUNTO_NOVIDADES = 'Temos novidades no site de resumos de direito';
+
+/**
+ * E-mail de novidades (EMN-F3, textos ratificados em /var/tmp/em-b/f0/textos.md). $dados: itens (lista de textos
+ * não vazia, cada um um parágrafo), primeiroEnvio (bool), linkSair (link pessoal de descadastro, montado fora) e
+ * linkAviso (?string; null omite o bloco do aviso de privacidade). Com primeiroEnvio, o corpo abre com a frase (d);
+ * todo corpo fecha com o rodapé de descadastro e traz os cabeçalhos List-Unsubscribe (RFC 8058).
+ *
+ * @param array{destinatario: string, itens: list<string>, primeiroEnvio: bool, linkSair: string, linkAviso: ?string} $dados
+ * @return array{destinatario: string, assunto: string, corpo: string, cabecalhos: array<string, string>}
+ */
+function d26_correio_msg_novidades(array $dados): array
+{
+    if ($dados['itens'] === []) {
+        throw new InvalidArgumentException('novidades sem itens');
+    }
+    $paragrafos = [];
+    if ($dados['primeiroEnvio']) {
+        $frase = 'A partir de agora, o Caderno de Direito avisa por e-mail quando o site ganha novidades. '
+            . 'Até aqui, seu e-mail era usado só para links e avisos de acesso. Se não quiser estes avisos, use o link '
+            . 'para parar de receber, no fim desta mensagem: eles param na hora, sem precisar entrar no site.';
+        if ($dados['linkAviso'] !== null) {
+            $frase .= "\n\nComo o site cuida dos seus dados:\n" . $dados['linkAviso'];
+        }
+        $paragrafos[] = $frase;
+    }
+    foreach ($dados['itens'] as $item) {
+        $paragrafos[] = $item;
+    }
+    $paragrafos[] = "Veja as novidades em " . D26_ORIGEM . "/\n\n"
+        . "Você recebe este aviso porque tem conta no Caderno de Direito. Para parar de receber estes avisos, abra o link abaixo e confirme. Não precisa entrar no site.\n"
+        . $dados['linkSair'] . "\n\n"
+        . "E-mail automático, não responda. Se você responder, a mensagem chega a quem administra o site e é tratada só para atender ao seu pedido.";
+    return [
+        'destinatario' => $dados['destinatario'],
+        'assunto' => D26_CORREIO_ASSUNTO_NOVIDADES,
+        'corpo' => implode("\n\n", $paragrafos),
+        'cabecalhos' => [
+            'List-Unsubscribe' => '<' . $dados['linkSair'] . '>',
+            'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click',
+        ],
+    ];
 }
 
 /**

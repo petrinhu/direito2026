@@ -81,6 +81,7 @@ teste('privacidade: D10 com texto genérico (líder, 01/12): sem marcadores, e o
     contem('Os servidores são da empresa de hospedagem, que podem ficar fora do Brasil.', $r->corpo, 'texto genérico do país');
     contem('o registro de acessos da hospedagem segue o prazo dela.', $r->corpo, 'texto genérico do prazo');
     contem('Esse registro pode guardar o endereço do link de descadastro quando alguém clica nele.', $r->corpo, 'registro de acessos e link de descadastro');
+    contem('Esse registro guarda o endereço completo de cada página aberta, inclusive o link de "parar de receber", que leva o número da conta e um código.', $r->corpo, 'registro de acessos guarda o link completo de descadastro (aprovado pelo líder, 22:10)');
     verdadeiro(!str_contains($r->corpo, '{PRAZO DAS CÓPIAS}'), 'o prazo das cópias (7 dias, D9) já está fechado');
     contem('Cada cópia é descartada em 7 dias.', $r->corpo, 'prazo das cópias ratificado');
 });

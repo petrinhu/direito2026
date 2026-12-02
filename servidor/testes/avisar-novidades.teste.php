@@ -319,6 +319,24 @@ teste('avisar-novidades: primeiro envio leva a frase (d); depois do envio comple
     igual([false], $flags, 'envio seguinte');
 }, false);
 
+teste('avisar-novidades [LIGAR-F8]: a montadora recebe o link da página de privacidade (D26_ORIGEM), e o 1º envio o leva', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $links = [];
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas, [
+        'montadora' => static function (array $dados) use (&$links): array {
+            $links[] = ['primeiro' => $dados['primeiroEnvio'], 'link' => $dados['linkAviso']];
+            return ['destinatario' => $dados['destinatario'], 'assunto' => 'x', 'corpo' => 'c', 'cabecalhos' => []];
+        },
+    ]);
+    $hash = d26_avisar_simular($base)['hash'];
+    d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    igual(D26_ORIGEM . '/api/privacidade.php', $links[0]['link'] ?? null, 'o 1º envio leva o link da privacidade');
+    igual(true, $links[0]['primeiro'] ?? null, 'o link vai junto com o 1º envio');
+}, false);
+
 teste('avisar-novidades: somente-admin não grava registro nem ultimo.json, e não consome o 1º envio dos alunos', function (): void {
     $priv = dirTemporario() . '/privado';
     mkdir($priv, 0700, true);
@@ -501,10 +519,12 @@ teste('avisar-novidades: --somente-admin com a montadora REAL entrega ao admin p
         $enviados = [];
         $pausas = [];
         $contas = [avisarConta(1), avisarConta(2, ['admin' => true, 'email' => 'admin@dominio-de-teste.com'])];
+        // Link no formato exato da porta de descadastro (I4): a montadora real recusa qualquer outro.
+        $sair = static fn (string $uid): string => D26_ORIGEM . '/api/novidades-parar.php?uid=' . $uid . '&token=' . $uid . '.' . str_repeat('a', 64);
         $base = avisarOpcoes($priv, $contas, $enviados, $pausas, [
             'somenteAdmin' => true,
             'montadora' => d26_avisar_montadora('d26_correio_msg_novidades'),
-            'linkSair' => static fn (string $uid, string $login): string => 'https://exemplo.invalid/sair?uid=' . $uid,
+            'linkSair' => static fn (string $uid, string $login): string => $sair($uid),
             'enviar' => static function (array $msg) use ($priv, $falso): void {
                 d26_correio_enviar($msg, $priv, ['endereco' => 'tcp://127.0.0.1:' . $falso['porta'], 'tls' => false]);
             },
@@ -516,9 +536,9 @@ teste('avisar-novidades: --somente-admin com a montadora REAL entrega ao admin p
         igual(null, $r['parou'], 'concluiu');
         $conversa = (string) @file_get_contents($falso['conversa']);
         contem('RCPT TO:<admin@dominio-de-teste.com>', $conversa, 'destinatário é o admin');
-        contem('List-Unsubscribe: <https://exemplo.invalid/sair?uid=', $conversa, 'cabeçalho de descadastro');
+        contem('List-Unsubscribe: <' . D26_ORIGEM . '/api/novidades-parar.php?uid=', $conversa, 'cabeçalho de descadastro');
         contem('Subject: ', $conversa, 'cabeçalho Subject no fio');
-        igual(D26_AVISAR_ASSUNTO, d26_correio_msg_novidades(['destinatario' => 'x@dominio-de-teste.com', 'itens' => ['Novo: x'], 'primeiroEnvio' => false, 'linkSair' => 'https://exemplo.invalid/s?t=1', 'linkAviso' => null])['assunto'], 'assunto da F3 é o do CLI');
+        igual(D26_AVISAR_ASSUNTO, d26_correio_msg_novidades(['destinatario' => 'x@dominio-de-teste.com', 'itens' => ['Novo: x'], 'primeiroEnvio' => false, 'linkSair' => $sair(sprintf('%032x', 9)), 'linkAviso' => null])['assunto'], 'assunto da F3 é o do CLI');
         naoContem('aluno1@dominio-de-teste.com', $conversa, 'aluno fora');
         verdadeiro(glob($priv . '/envios-novidades/*.json') === [], 'somente-admin sem registro');
         verdadeiro(!is_file($priv . '/envios-novidades/ultimo.json'), 'somente-admin sem ultimo.json');
@@ -526,3 +546,45 @@ teste('avisar-novidades: --somente-admin com a montadora REAL entrega ao admin p
         avisarSmtpFalsoFechar($falso);
     }
 }, true, true);
+
+
+teste('avisar-novidades: 1º envio sem chave cria a chave e a usa no link (I1)', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $contas = [avisarConta(1)];
+    // Hash do --simular com o núcleo de teste; o hash não depende da chave.
+    $hash = d26_avisar_simular(avisarOpcoes($priv, $contas, $enviados, $pausas))['hash'];
+    verdadeiro(!is_file($priv . '/novidades.chave'), 'sem chave antes do 1º envio');
+    // linkSair REAL, como o CLI: lê a chave pelo token de descadastro. Sem a criação prévia, isto lança.
+    $links = [];
+    $linkReal = static function (string $uid, string $login) use ($priv): string {
+        return 'https://exemplo.invalid/sair?uid=' . $uid . '&token=' . (d26_novidades_token($priv, ['uid' => $uid]) ?? '');
+    };
+    $montadora = static function (array $dados) use (&$links): array {
+        $links[] = $dados['linkSair'];
+        return [
+            'destinatario' => $dados['destinatario'],
+            'assunto' => 'x',
+            'corpo' => implode("\n", $dados['itens']),
+            'cabecalhos' => [],
+            'primeiroEnvio' => $dados['primeiroEnvio'],
+        ];
+    };
+    $r = d26_avisar_enviar(avisarOpcoes($priv, $contas, $enviados, $pausas, [
+        'hashConfirmar' => $hash,
+        'linkSair' => $linkReal,
+        'montadora' => $montadora,
+    ]));
+    igual(null, $r['parou'], 'o 1º envio completa sem chave prévia');
+    igual(1, $r['enviados'], 'um destinatário');
+    verdadeiro(is_file($priv . '/novidades.chave'), 'o 1º envio cria a chave');
+    $uid = sprintf('%032x', 1);
+    $chave = (string) file_get_contents($priv . '/novidades.chave');
+    igual(
+        'https://exemplo.invalid/sair?uid=' . $uid . '&token=' . $uid . '.' . hash_hmac('sha256', $uid, $chave),
+        $links[0],
+        'o link usa a chave criada no 1º envio'
+    );
+}, false);

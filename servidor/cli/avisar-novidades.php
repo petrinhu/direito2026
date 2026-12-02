@@ -261,6 +261,8 @@ function d26_avisar_enviar(array $o): array
         $res['parou'] = 'hash';
         return $res;
     }
+    // I1: o endpoint público só LÊ a chave. Quem a cria antes do 1º envio é este CLI, explicitamente.
+    d26_novidades_chave_criar($o['priv']);
     $somente = $o['somenteAdmin'];
     if (!$somente && d26_avisar_envio_aberto($p['dir'], $p['hash'])) {
         $res['parou'] = 'outro-envio-aberto';
@@ -298,7 +300,7 @@ function d26_avisar_enviar(array $o): array
                 'itens' => $p['corpo']['itens'],
                 'primeiroEnvio' => $p['ultimo'] === null,
                 'linkSair' => ($o['linkSair'])($alvo['uid'], $alvo['login']),
-                'linkAviso' => null, // LIGAR-F8: link da página pública de privacidade, depois da F8
+                'linkAviso' => D26_ORIGEM . '/api/privacidade.php', // LIGAR-F8: a montadora só usa no 1º envio
             ]);
             ($o['enviar'])($msg);
         } catch (Throwable $e) {

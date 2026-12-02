@@ -52,7 +52,7 @@ const D26_SMTP_RESPOSTA_LINHAS_MAX = 100;
 const D26_SMTP_TLS_METODO = STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT;
 
 /**
- * Falha de envio. `etapa` diz onde parou: alvo, smtp-usuario, smtp-senha, cabecalho, destino, corpo (antes de conectar);
+ * Falha de envio. `etapa` diz onde parou: alvo, smtp-usuario, smtp-senha, cabecalho, aviso, destino, corpo (antes de conectar);
  * conexao, tls, auth, remetente, destinatario, dados (depois); interno (exceção inesperada, sem detalhe).
  * `codigo` é o código de 3 dígitos do servidor, quando houve resposta. A mensagem leva só a etapa e o
  * código: o texto do servidor nunca entra aqui.
@@ -181,9 +181,9 @@ function d26_correio_validar(array $envio): void
     if (str_contains($envio['corpo'], "\0") || strlen($envio['corpo']) > D26_SMTP_CORPO_MAX) {
         throw new D26EnvioFalhou('corpo');
     }
-    // Cabeçalho extra: nome só da lista fechada; valor sem CR, LF, NUL nem outro controle (injeção).
+    // Cabeçalho extra: nome só da lista fechada; valor string, sem CR, LF, NUL nem outro controle (injeção).
     foreach ($envio['cabecalhos'] ?? [] as $nome => $valor) {
-        if (!in_array($nome, D26_CORREIO_CABECALHOS_EXTRAS, true)
+        if (!in_array($nome, D26_CORREIO_CABECALHOS_EXTRAS, true) || !is_string($valor)
             || preg_match('/[\x00-\x1F\x7F]/', $valor) === 1 || $valor === '') {
             throw new D26EnvioFalhou('cabecalho');
         }
@@ -646,8 +646,10 @@ const D26_CORREIO_ASSUNTO_NOVIDADES = 'Temos novidades no site de resumos de dir
 /**
  * E-mail de novidades (EMN-F3, textos ratificados em /var/tmp/em-b/f0/textos.md). $dados: itens (lista de textos
  * não vazia, cada um um parágrafo), primeiroEnvio (bool), linkSair (link pessoal de descadastro, montado fora) e
- * linkAviso (?string; null omite o bloco do aviso de privacidade). Com primeiroEnvio, o corpo abre com a frase (d);
- * todo corpo fecha com o rodapé de descadastro e traz os cabeçalhos List-Unsubscribe (RFC 8058).
+ * linkAviso (?string; sem ele o bloco do aviso de privacidade some, e só fora do 1º envio). Com primeiroEnvio, o
+ * corpo abre com a frase (d) e exige linkAviso (D2: aviso antes do 1º e-mail). linkSair só passa no formato exato
+ * da porta de descadastro, porque entra no List-Unsubscribe. Recusa com D26EnvioFalhou ('aviso' ou 'cabecalho').
+ * Todo corpo fecha com o rodapé de descadastro e traz os cabeçalhos List-Unsubscribe (RFC 8058).
  *
  * @param array{destinatario: string, itens: list<string>, primeiroEnvio: bool, linkSair: string, linkAviso: ?string} $dados
  * @return array{destinatario: string, assunto: string, corpo: string, cabecalhos: array<string, string>}
@@ -657,14 +659,22 @@ function d26_correio_msg_novidades(array $dados): array
     if ($dados['itens'] === []) {
         throw new InvalidArgumentException('novidades sem itens');
     }
+    if (!is_string($dados['linkSair'])) {
+        throw new D26EnvioFalhou('cabecalho');
+    }
+    $formatoSair = '#^' . preg_quote(D26_ORIGEM, '#') . '/api/novidades-parar\.php\?uid=[0-9a-f]{32}&token=[0-9a-f]{32}\.[0-9a-f]{64}$#D';
+    if (preg_match($formatoSair, $dados['linkSair']) !== 1) {
+        throw new D26EnvioFalhou('cabecalho');
+    }
     $paragrafos = [];
     if ($dados['primeiroEnvio']) {
+        if (!is_string($dados['linkAviso']) || $dados['linkAviso'] === '') {
+            throw new D26EnvioFalhou('aviso');
+        }
         $frase = 'A partir de agora, o Caderno de Direito avisa por e-mail quando o site ganha novidades. '
             . 'Até aqui, seu e-mail era usado só para links e avisos de acesso. Se não quiser estes avisos, use o link '
             . 'para parar de receber, no fim desta mensagem: eles param na hora, sem precisar entrar no site.';
-        if ($dados['linkAviso'] !== null) {
-            $frase .= "\n\nComo o site cuida dos seus dados:\n" . $dados['linkAviso'];
-        }
+        $frase .= "\n\nComo o site cuida dos seus dados:\n" . $dados['linkAviso'];
         $paragrafos[] = $frase;
     }
     foreach ($dados['itens'] as $item) {

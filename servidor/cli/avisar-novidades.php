@@ -264,14 +264,80 @@ function d26_avisar_enviar(array $o): array
     // I1: o endpoint público só LÊ a chave. Quem a cria antes do 1º envio é este CLI, explicitamente.
     d26_novidades_chave_criar($o['priv']);
     $somente = $o['somenteAdmin'];
+    // SEG2: a trava por hash vale durante todo o envio. Outro CLI com o mesmo hash recusa, sem esperar.
+    // Invariante: só um processo grava o registro deste hash por vez, e a releitura abaixo vê o que o outro gravou.
+    $trava = $somente ? null : d26_avisar_trava($p['dir'], $p['hash']);
+    if (!$somente && $trava === null) {
+        $res['parou'] = 'trava-ocupada';
+        return $res;
+    }
+    try {
+        return d26_avisar_enviar_sob_trava($o, $p, $res, $trava);
+    } finally {
+        if ($trava !== null) {
+            flock($trava, LOCK_UN);
+            fclose($trava);
+        }
+    }
+}
+
+/**
+ * Trava exclusiva e não bloqueante do envio de um hash: envios-novidades/<hash>.lock, modo 600. Null se outro segura.
+ *
+ * @return resource|null
+ */
+function d26_avisar_trava(string $dir, string $hash)
+{
+    if (!is_dir($dir)) {
+        mkdir($dir, 0700, true);
+    }
+    $antiga = umask(0077);
+    try {
+        $h = fopen($dir . '/' . $hash . '.lock', 'c');
+    } finally {
+        umask($antiga);
+    }
+    if ($h === false) {
+        return null;
+    }
+    if (!flock($h, LOCK_EX | LOCK_NB)) {
+        fclose($h);
+        return null;
+    }
+    return $h;
+}
+
+/**
+ * Laço do envio, sempre com a trava do hash (ou somente-admin). Antes de cada destinatário relê: o registro, a chave
+ * geral e a preferência da conta. Assim, "param na hora" vale no meio do lote e nenhum código sai duas vezes.
+ *
+ * @param array<string, mixed> $o
+ * @param array<string, mixed> $p
+ * @param array<string, mixed> $res
+ * @param resource|null $trava
+ * @return array<string, mixed>
+ */
+function d26_avisar_enviar_sob_trava(array $o, array $p, array $res, $trava): array
+{
+    $somente = $o['somenteAdmin'];
     if (!$somente && d26_avisar_envio_aberto($p['dir'], $p['hash'])) {
         $res['parou'] = 'outro-envio-aberto';
         return $res;
     }
-    $registro = $p['registro'];
-    $vistos = array_flip($registro['codigos']);
+    $lerGeral = $o['lerGeral'] ?? static fn (): bool => $o['geralLigada'] === true;
+    $lerPreferencia = $o['lerPreferencia'] ?? static fn (string $login): bool => true;
     $lote = 0;
+    $registro = $p['registro'];
     foreach ($p['triagem']['alvos'] as $alvo) {
+        if (($lerGeral)() !== true) {
+            $res['parou'] = 'desligada';
+            break;
+        }
+        if (!($lerPreferencia)($alvo['login'])) {
+            continue; // o aluno desligou (ou saiu da conta) depois da triagem: não recebe o envio seguinte
+        }
+        $registro = $somente ? $p['registro'] : d26_avisar_registro_ler($p['dir'], $p['hash']);
+        $vistos = array_flip($registro['codigos']);
         $codigo = d26_avisar_codigo($alvo['uid']);
         if (!$somente && isset($vistos[$codigo])) {
             $res['ja']++;
@@ -444,6 +510,12 @@ function d26_avisar_principal(array $argv): int
         'somenteAdmin' => array_key_exists('somente-admin', $opc),
         'agora' => time(),
         'geralLigada' => d26_novidades_geral_ligada($priv),
+        // SEG2: a chave geral e a preferência de cada conta são relidas antes de cada envio, não só no início.
+        'lerGeral' => static fn (): bool => d26_novidades_geral_ligada($priv),
+        'lerPreferencia' => static function (string $login) use ($priv): bool {
+            $c = d26_contas_buscar($priv, $login);
+            return $c !== null && ($c['ativo'] ?? null) === true && ($c['avisoNovidades'] ?? true) === true;
+        },
         'hashConfirmar' => $opc['confirmar'] ?? null,
         'pausa' => static function (int $s): void {
             sleep($s);

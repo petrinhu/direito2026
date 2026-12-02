@@ -588,3 +588,88 @@ teste('avisar-novidades: 1º envio sem chave cria a chave e a usa no link (I1)',
         'o link usa a chave criada no 1º envio'
     );
 }, false);
+
+// ---- EMN-SEG2 itens 2 e 11: trava por envio, releitura sob a trava e da chave geral e da preferência -----
+
+teste('avisar-novidades [seg 11a]: chave geral desligada no meio do lote para o envio (relida antes de cada envio)', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $geral = true;
+    $contas = [avisarConta(1), avisarConta(2)];
+    $base = avisarOpcoes($priv, $contas, $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    $r = d26_avisar_enviar(array_merge($base, [
+        'hashConfirmar' => $hash,
+        'lerGeral' => static function () use (&$geral): bool {
+            return $geral;
+        },
+        'enviar' => static function (array $msg) use (&$enviados, &$geral): void {
+            $enviados[] = $msg;
+            $geral = false; // a chave é desligada logo depois do 1º envio
+        },
+    ]));
+    igual(1, count($enviados), 'só o 1º sai');
+    igual('desligada', $r['parou'], 'parou pela chave geral no meio');
+});
+
+teste('avisar-novidades [seg 11b]: aluno desligado no meio do lote não recebe o envio seguinte', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $prefs = ['aluno1' => true, 'aluno2' => true];
+    $contas = [avisarConta(1), avisarConta(2)];
+    $base = avisarOpcoes($priv, $contas, $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    d26_avisar_enviar(array_merge($base, [
+        'hashConfirmar' => $hash,
+        'lerPreferencia' => static function (string $login) use (&$prefs): bool {
+            return $prefs[$login] ?? false;
+        },
+        'enviar' => static function (array $msg) use (&$enviados, &$prefs): void {
+            $enviados[] = $msg;
+            $prefs['aluno2'] = false; // o aluno 2 desliga enquanto o lote ainda corre
+        },
+    ]));
+    igual(1, count($enviados), 'o aluno 2 não recebe');
+    igual('aluno1@dominio-de-teste.com', $enviados[0]['destinatario'], 'só o aluno 1');
+});
+
+teste('avisar-novidades [seg 2a]: envio com a trava de outro processo ocupada recusa, sem enviar nada', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1)], $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    mkdir($priv . '/envios-novidades', 0700, true);
+    $outro = fopen($priv . '/envios-novidades/' . $hash . '.lock', 'c');
+    flock($outro, LOCK_EX);
+    $r = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $hash]));
+    flock($outro, LOCK_UN);
+    fclose($outro);
+    igual('trava-ocupada', $r['parou'], 'parou pela trava');
+    igual([], $enviados, 'zero envio');
+});
+
+teste('avisar-novidades [seg 2b]: registro relido sob a trava: o aluno que já consta no registro não recebe de novo', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $enviados = [];
+    $pausas = [];
+    $base = avisarOpcoes($priv, [avisarConta(1), avisarConta(2)], $enviados, $pausas);
+    $hash = d26_avisar_simular($base)['hash'];
+    $dir = $priv . '/envios-novidades';
+    d26_avisar_enviar(array_merge($base, [
+        'hashConfirmar' => $hash,
+        'enviar' => static function (array $msg) use (&$enviados, $dir, $hash): void {
+            $enviados[] = $msg;
+            // outro processo que respeita a trava registra o aluno 2 durante o 1º envio
+            d26_avisar_registro_gravar($dir, $hash, ['codigos' => [d26_avisar_codigo(sprintf('%032x', 2))], 'fim' => null]);
+        },
+    ]));
+    igual(1, count($enviados), 'só o aluno 1 sai');
+    igual('aluno1@dominio-de-teste.com', $enviados[0]['destinatario'], 'destinatário certo');
+}, false);

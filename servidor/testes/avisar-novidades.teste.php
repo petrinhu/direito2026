@@ -1008,3 +1008,38 @@ teste('avisar-novidades [I-3]: 1º envio de verdade, sem nenhum rastro e sem cha
     igual(null, $r['parou'], 'envia');
     verdadeiro(is_file($priv . '/novidades.chave'), 'a chave nasce no 1º envio');
 }, false);
+
+// ---- N-1 (CISO 3ª rev., delta f377c57): o 1º envio parado, com versão nova publicada no meio, não reenvia ------
+
+teste('avisar-novidades [N-1]: 1º envio parado na 1.2.0.0, 1.3.0.0 publicada: quem já recebeu não ganha outro primeiro envio', function (): void {
+    $priv = dirTemporario() . '/privado';
+    mkdir($priv, 0700, true);
+    $contas = [];
+    for ($i = 1; $i <= 45; $i++) {
+        $contas[] = avisarConta($i);
+    }
+    $enviados = [];
+    $pausas = [];
+    $agora = 1_800_000_000;
+    $base = avisarOpcoes($priv, $contas, $enviados, $pausas, ['agora' => $agora]);
+    $h1 = d26_avisar_simular($base)['hash'];
+    $r1 = d26_avisar_enviar(array_merge($base, ['hashConfirmar' => $h1]));
+    igual('teto-sub', $r1['parou'], 'o 1º envio para no sub-teto');
+    igual(40, count($enviados), '40 já receberam a 1.2.0.0');
+    $historico2 = [
+        ['versao' => '1.3.0.0', 'novidades' => ['Novo: segunda novidade']],
+        ['versao' => '1.2.0.0', 'novidades' => ['Novo: prova de direito civil']],
+    ];
+    $base2 = avisarOpcoes($priv, $contas, $enviados, $pausas, [
+        'agora' => $agora + 86401,
+        'versaoNoAr' => '1.3.0.0',
+        'historico' => $historico2,
+    ]);
+    $s = d26_avisar_simular($base2);
+    igual(40, $s['jaEnviados'], 'quem recebeu a 1.2.0.0 conta como já atendido no 1º envio');
+    $r2 = d26_avisar_enviar(array_merge($base2, ['hashConfirmar' => $s['hash']]));
+    igual(null, $r2['parou'], 'a retomada conclui');
+    $destinatarios = array_column($enviados, 'destinatario');
+    igual(45, count($destinatarios), 'total: 40 + 5, sem segundo primeiro envio');
+    igual(count($destinatarios), count(array_unique($destinatarios)), 'nenhum endereço repetido');
+}, false);

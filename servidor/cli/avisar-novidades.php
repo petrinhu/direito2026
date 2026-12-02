@@ -155,12 +155,27 @@ function d26_avisar_nome_registro(string $versao): string
  * @param list<string> $janela
  * @return array<string, true>
  */
-function d26_avisar_ja_enviados(string $dir, array $janela): array
+function d26_avisar_ja_enviados(string $dir, array $janela, bool $primeiro = false): array
 {
     $vistos = [];
     foreach ($janela as $versao) {
         foreach (d26_novidades_registro_ler($dir, d26_avisar_nome_registro($versao))['codigos'] as $codigo) {
             $vistos[$codigo] = true;
+        }
+    }
+    if ($primeiro) {
+        // N-1: no 1º envio, quem já recebeu num 1º envio parado (qualquer versão) não ganha outro primeiro envio.
+        foreach (glob($dir . '/v*.json') ?: [] as $arq) {
+            try {
+                $registro = d26_novidades_registro_ler($dir, basename($arq, '.json'));
+            } catch (D26Indisponivel) {
+                throw new D26Indisponivel('registro de envio ilegível: a dedupe do 1º envio não pode fechar');
+            }
+            if (($registro['primeiro'] ?? null) === true) {
+                foreach ($registro['codigos'] as $codigo) {
+                    $vistos[$codigo] = true;
+                }
+            }
         }
     }
     return $vistos;
@@ -204,7 +219,7 @@ function d26_avisar_preparar(array $o): array
     $nome = d26_avisar_nome_registro($o['versaoNoAr']);
     $janela = d26_avisar_janela($o['historico'], $o['versaoNoAr'], $ultimo);
     $registro = $o['somenteAdmin'] ? ['codigos' => [], 'fim' => null] : d26_novidades_registro_ler($dir, $nome);
-    $vistos = $o['somenteAdmin'] ? [] : d26_avisar_ja_enviados($dir, $janela);
+    $vistos = $o['somenteAdmin'] ? [] : d26_avisar_ja_enviados($dir, $janela, $ultimo === null);
     return ['dir' => $dir, 'ultimo' => $ultimo, 'corpo' => $corpo, 'triagem' => $triagem, 'hash' => $hash,
         'nome' => $nome, 'janela' => $janela, 'registro' => $registro, 'vistos' => $vistos];
 }
@@ -413,6 +428,7 @@ function d26_avisar_enviar_sob_trava(array $o, array $p, array $res, $trava): ar
     $lerPreferencia = $o['lerPreferencia'] ?? static fn (string $login): bool => true;
     $lote = 0;
     $registro = $p['registro'];
+    $registro['primeiro'] = $p['ultimo'] === null; // N-1: marca o registro de 1º envio, para a dedupe das versões seguintes
     $vistos = $p['vistos'];
     foreach ($p['triagem']['alvos'] as $alvo) {
         if ($lote === D26_AVISAR_LOTE) {
@@ -427,7 +443,7 @@ function d26_avisar_enviar_sob_trava(array $o, array $p, array $res, $trava): ar
             continue; // o aluno desligou (ou saiu da conta) depois da triagem: não recebe o envio seguinte
         }
         if (!$somente) {
-            $vistos = d26_avisar_ja_enviados($p['dir'], $p['janela']);
+            $vistos = d26_avisar_ja_enviados($p['dir'], $p['janela'], $p['ultimo'] === null);
         }
         $codigo = d26_avisar_codigo($alvo['uid']);
         if (!$somente && isset($vistos[$codigo])) {

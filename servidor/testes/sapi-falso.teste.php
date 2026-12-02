@@ -23,7 +23,7 @@ function sapiFalsoConvite(string $stub): void
 function sapiFalsoEsqueci(string $stub): void
 {
     emailB3Com([], function (Ambiente $a, array $falso): void {
-        emailB3Semear($a, 'ana', 'ana@example.com');
+        emailB3Semear($a, 'ana', 'ana@teste.drpetrus.top');
         $c = $a->cliente();
         $csrf = cvb2Campo(emb4Pagina($c)->corpo, 'csrf');
         pausaLigar($a, 'esqueci-antes-pedir', 'ana');

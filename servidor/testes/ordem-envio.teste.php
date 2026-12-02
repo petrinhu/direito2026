@@ -8,7 +8,7 @@ require_once __DIR__ . '/cli-apoio.php';
  * Ordem do envio no endpoint (D-1, revisão L-12 de EM-B3 e EM-B4, rev-em-b34.md). Os testes D2 e E30t provam a
  * ordem dentro da função auxiliar; estes provam a fiação no endpoint: enquanto o trabalho que vem depois da
  * resposta está parado numa pausa do próprio endpoint, o cliente já tem a resposta. Sob php -S não há término de
- * resposta (TE4), então a ordem se prova pela pausa, não pelo tempo. Endereços só @example.com.
+ * resposta (TE4), então a ordem se prova pela pausa, não pelo tempo. Endereços só @teste.drpetrus.top (domínio reservado não sai, ROBO-EMAIL-RESERVADO).
  */
 
 /**
@@ -70,7 +70,7 @@ teste('e-mail: D-1 convite: a resposta (303) é escrita e o término volta antes
 
 teste('e-mail: D-1 esqueci: a resposta sai, o término volta e só então a busca roda; com a busca parada, o cliente já tem os 200, a linha de término existe e nenhum SMTP foi aberto', function (): void {
     emailB3Com([], function (Ambiente $a, array $falso): void {
-        emailB3Semear($a, 'ana', 'ana@example.com');
+        emailB3Semear($a, 'ana', 'ana@teste.drpetrus.top');
         $c = $a->cliente();
         $csrf = cvb2Campo(emb4Pagina($c)->corpo, 'csrf');
         igual(0, ordemLinhasSincronas($a), 'antes do pedido, nenhuma linha envio-sincrono');

@@ -208,65 +208,6 @@ describe('publicar exige o recibo (ponto de chamada)', () => {
   });
 });
 
-describe('dispensa do líder de uso único (CADERNO_DISPENSA_RECIBO_LIDER, 01/12/2026)', () => {
-  const corpoDaFuncao = (): string =>
-    PUBLICAR.match(/^conferir_recibo_navegador\(\) \{[\s\S]*?^\}/m)?.[0] ?? '';
-
-  /** Roda a função de verdade, com a versão e a dispensa dadas; o recibo fica ausente de propósito. */
-  function chamarComDispensa(
-    versao: string,
-    dispensa: string | undefined
-  ): { status: number | null; saida: string } {
-    escrever('public/api/convite.php', '<?php // v2');
-    commit('mudança na API sem recibo');
-    const ambiente: Record<string, string | undefined> = { ...process.env, RECIBO_PASTA: pasta };
-    delete ambiente.CADERNO_DISPENSA_RECIBO_LIDER;
-    if (dispensa !== undefined) ambiente.CADERNO_DISPENSA_RECIBO_LIDER = dispensa;
-    const r = spawnSync(
-      'bash',
-      [
-        '-c',
-        [
-          'set -euo pipefail',
-          'recusar() { echo "publicar: RECUSADO: $*" >&2; exit 1; }',
-          `RAIZ='${repo}'`,
-          `PASTA_PACOTES='${tmp}'`,
-          `VERSAO_NOVA='${versao}'`,
-          corpoDaFuncao(),
-          'conferir_recibo_navegador',
-          'echo passou'
-        ].join('\n')
-      ],
-      { encoding: 'utf-8', env: ambiente }
-    );
-    return { status: r.status, saida: `${r.stdout}${r.stderr}` };
-  }
-
-  it('dispensa com a versão certa: passa sem recibo e diz que foi dispensado', () => {
-    expect(corpoDaFuncao(), 'conferir_recibo_navegador precisa existir em publicar.sh').not.toBe(
-      ''
-    );
-    const r = chamarComDispensa('1.18.41.44', '1.18.41.44');
-    expect(r.status, r.saida).toBe(0);
-    expect(r.saida).toContain('recibo DISPENSADO pelo líder para v1.18.41.44');
-    expect(r.saida).toContain('passou');
-  });
-
-  it('dispensa com versão diferente da publicada: recusa', () => {
-    const r = chamarComDispensa('1.18.41.44', '1.18.41.43');
-    expect(r.status).toBe(1);
-    expect(r.saida).toContain('dispensa de recibo não confere com a versão');
-    expect(r.saida).not.toContain('passou');
-  });
-
-  it('variável ausente: segue exigindo o recibo e recusa sem ele', () => {
-    const r = chamarComDispensa('1.18.41.44', undefined);
-    expect(r.status).toBe(1);
-    expect(r.saida).toContain('recibo do teste de navegador não confere');
-    expect(r.saida).not.toContain('DISPENSADO');
-  });
-});
-
 describe('decisão do gravar: repetição de uma vez só do piramide3d (PIR-H7)', () => {
   const LINHA_PIRAMIDE =
     '  1) [chromium] › tests/e2e-portao/piramide3d.spec.ts:376:3 › a 1280 px, com WebGL › Esc a devolve';

@@ -68,4 +68,13 @@ describe('Conta: receber e-mail de novidades', () => {
     expect((w.get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(true);
     expect(w.get('[role="alert"]').text()).toContain(TEXTOS_AVISO_NOVIDADES.erro);
   });
+
+  it('se a leitura falha, o alerta diz que não carregou, e não que não salvou', async () => {
+    const ler = vi.fn(async () => Promise.reject(new Error('rede')));
+    const w = montar(apiFalsa({ ler }));
+    await flushPromises();
+    const alerta = w.get('[role="alert"]').text();
+    expect(alerta).toBe('Não foi possível carregar sua preferência agora.');
+    expect(alerta).not.toContain('salvar');
+  });
 });

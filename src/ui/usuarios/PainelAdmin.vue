@@ -69,6 +69,10 @@ const confirmandoExclusao = ref<string | undefined>();
 const botaoCancelar = ref<HTMLButtonElement[]>();
 const confirmandoDesbloqueio = ref<string | undefined>();
 const botaoCancelarDesbloqueio = ref<HTMLButtonElement[]>();
+/** EMN-F5: chave geral do aviso de novidades (undefined até a primeira leitura) e a confirmação de religar. */
+const avisoGeral = ref<boolean | undefined>();
+const confirmandoAvisoLigar = ref<string | undefined>();
+const botaoCancelarAvisoLigar = ref<HTMLButtonElement[]>();
 
 const tituloDoLink = computed(() =>
   link.value
@@ -103,6 +107,7 @@ function textoDoEstado(u: UsuarioAdmin): string {
   const partes: string[] = [];
   if (!u.ativo) partes.push('Desativado');
   else if (!pendente) partes.push('Ativo');
+  if (u.avisoNovidades === false) partes.push('Sem avisos de novidades');
   if (estaBloqueada(u)) partes.push('Bloqueada');
   if (!pendente && u.deveTrocarSenha) partes.push('Troca de senha pendente');
   if (u.email === null) partes.push('Sem e-mail');
@@ -123,6 +128,8 @@ async function carregar(): Promise<void> {
   } else {
     erro.value = r.mensagem;
   }
+  const geral = await props.administrar((c) => c.lerAvisoGeral());
+  if (geral.ok) avisoGeral.value = geral.valor;
 }
 
 /**
@@ -157,7 +164,9 @@ async function executar(
   const destino =
     pedido.acao === 'criar'
       ? pedido.email.toLowerCase()
-      : usuarios.value.find((u) => u.usuario === pedido.usuario)?.email;
+      : 'usuario' in pedido
+        ? usuarios.value.find((u) => u.usuario === pedido.usuario)?.email
+        : undefined;
   const r = await props.administrar((c) => c.acaoUsuario(pedido));
   if (r.ok) {
     status.value = aviso;
@@ -271,6 +280,48 @@ async function pedirConfirmacao(login: string): Promise<void> {
 async function excluir(login: string): Promise<void> {
   confirmandoExclusao.value = undefined;
   await executar({ acao: 'excluir', usuario: login }, `Usuário ${login} excluído.`);
+}
+
+/** EMN-F5: liga ou desliga a chave geral. O envio só sai quando ela está ligada e o CLI é chamado. */
+async function alternarAvisoGeral(): Promise<void> {
+  const ligado = avisoGeral.value !== true;
+  await executar(
+    { acao: 'avisos-geral', ligado },
+    ligado ? 'Aviso de novidades ligado.' : 'Aviso de novidades desligado.'
+  );
+}
+
+/**
+ * EMN-F5: religar quem saiu sozinho (caminhos link, conta e pergunta) pede a confirmação antes; quem o admin desligou
+ * (caminho 'painel') religa direto.
+ */
+async function pedirLigarAviso(u: UsuarioAdmin): Promise<void> {
+  const caminho = u.avisoMudanca?.caminho;
+  if (caminho === 'link' || caminho === 'conta' || caminho === 'pergunta') {
+    confirmandoAvisoLigar.value = u.usuario;
+    await nextTick();
+    botaoCancelarAvisoLigar.value?.[0]?.focus();
+    return;
+  }
+  await executar({ acao: 'avisos-ligar', usuario: u.usuario }, `Avisos de ${u.usuario} ligados.`);
+}
+
+async function confirmarLigarAviso(login: string): Promise<void> {
+  confirmandoAvisoLigar.value = undefined;
+  await executar(
+    { acao: 'avisos-ligar', usuario: login, confirmacaoAlunoPediu: true },
+    `Avisos de ${login} ligados, a pedido do aluno.`
+  );
+}
+
+async function cancelarLigarAviso(login: string): Promise<void> {
+  confirmandoAvisoLigar.value = undefined;
+  await nextTick();
+  botaoDaConta('avisos-ligar', login)?.focus();
+}
+
+async function desligarAviso(login: string): Promise<void> {
+  await executar({ acao: 'avisos-desligar', usuario: login }, `Avisos de ${login} desligados.`);
 }
 
 /** O servidor grava o instante do bloqueio por uso simultâneo; o painel só mostra se ele existe. */
@@ -417,6 +468,26 @@ onBeforeUnmount(() => {
 
     <p v-if="erro" class="ar-alerta ar-alerta--erro" role="alert">{{ erro }}</p>
     <p class="ar-visualmente-oculto" role="status" aria-live="polite">{{ status }}</p>
+
+    <section class="ar-admin__avisos" :aria-labelledby="`${idBase}-avisos-titulo`">
+      <h3 :id="`${idBase}-avisos-titulo`">Aviso de novidades</h3>
+      <p>
+        O aviso de novidades está
+        <strong>{{
+          avisoGeral === undefined ? 'carregando' : avisoGeral ? 'ligado' : 'desligado'
+        }}</strong
+        >. Com a chave desligada, nenhum e-mail de novidades sai, para ninguém.
+      </p>
+      <button
+        type="button"
+        class="ar-botao"
+        data-acao="avisos-geral"
+        :disabled="avisoGeral === undefined"
+        @click="alternarAvisoGeral"
+      >
+        {{ avisoGeral ? 'Desligar o aviso geral' : 'Ligar o aviso geral' }}
+      </button>
+    </section>
 
     <div
       v-if="link"
@@ -648,7 +719,54 @@ onBeforeUnmount(() => {
                     Desbloquear
                   </button>
                 </div>
+                <div
+                  v-else-if="confirmandoAvisoLigar === u.usuario"
+                  class="ar-admin__confirmar"
+                  role="alertdialog"
+                  :aria-labelledby="`${idBase}-aviso-${u.usuario}`"
+                >
+                  <p :id="`${idBase}-aviso-${u.usuario}`">O aluno pediu para voltar a receber?</p>
+                  <button
+                    ref="botaoCancelarAvisoLigar"
+                    type="button"
+                    class="ar-botao"
+                    data-acao="cancelar-avisos-ligar"
+                    @click="cancelarLigarAviso(u.usuario)"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    class="ar-botao ar-botao--primario"
+                    data-acao="confirmar-avisos-ligar"
+                    @click="confirmarLigarAviso(u.usuario)"
+                  >
+                    Sim, religar os avisos
+                  </button>
+                </div>
                 <div v-else class="ar-admin__acoes">
+                  <button
+                    v-if="u.avisoNovidades === false"
+                    type="button"
+                    class="ar-botao"
+                    data-acao="avisos-ligar"
+                    :data-usuario="u.usuario"
+                    :aria-label="`Ligar avisos de ${u.usuario}`"
+                    @click="pedirLigarAviso(u)"
+                  >
+                    Ligar avisos
+                  </button>
+                  <button
+                    v-else
+                    type="button"
+                    class="ar-botao"
+                    data-acao="avisos-desligar"
+                    :data-usuario="u.usuario"
+                    :aria-label="`Desligar avisos de ${u.usuario}`"
+                    @click="desligarAviso(u.usuario)"
+                  >
+                    Desligar avisos
+                  </button>
                   <button
                     v-if="estaBloqueada(u)"
                     type="button"

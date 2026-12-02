@@ -36,6 +36,7 @@ const usuarios: UsuarioAdmin[] = [
 function montarComLink() {
   const cliente = {
     listarUsuarios: vi.fn(async () => usuarios),
+    lerAvisoGeral: vi.fn(async () => true),
     acaoUsuario: vi.fn(async () => ({ convite: CAMINHO_CONVITE }))
   } as unknown as ClienteApi;
   const administrar = async <T>(

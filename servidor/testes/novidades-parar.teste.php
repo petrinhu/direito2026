@@ -37,7 +37,7 @@ function npDuasContas(): array
     $a = Ambiente::novo();
     $a->semearUsuario('ana', 'SenhaAnaTeste1', false, false);
     $a->semearUsuario('bia', 'SenhaBiaTeste1', false, false);
-    d26_novidades_preferencia($a->priv, 'ana', true);
+    d26_novidades_preferencia($a->priv, 'ana', true, 'conta');
     $ana = npConta($a, 'ana');
     $bia = npConta($a, 'bia');
     return [$a, $ana, $bia];
@@ -129,7 +129,7 @@ teste('novidades-parar: F2.6 one-click do RFC 8058 (sem Origin, sem cookie) desl
 
 teste('novidades-parar: F2.7 POST nunca liga: conta desligada continua desligada com ligar=1 ou avisoNovidades=true', function (): void {
     [$a, $ana] = npDuasContas();
-    d26_novidades_preferencia($a->priv, 'ana', false);
+    d26_novidades_preferencia($a->priv, 'ana', false, 'link');
     $token = (string) d26_novidades_token($a->priv, $ana);
     $c = $a->cliente();
     $c->post(npLink($ana['uid'], $token), ['ligar' => 1, 'avisoNovidades' => true], NP_NAVEGACAO);

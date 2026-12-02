@@ -13,7 +13,7 @@ import { criarAdministrar, mensagemDeErro } from './administracao';
 /** O que a sessão global precisa do cliente da API. */
 export type ClienteSessao = Pick<
   ClienteApi,
-  'sessao' | 'sair' | 'trocarSenha' | 'listarUsuarios' | 'acaoUsuario'
+  'sessao' | 'sair' | 'trocarSenha' | 'listarUsuarios' | 'lerAvisoGeral' | 'acaoUsuario'
 >;
 
 /** Tudo que mexe com o navegador passa por aqui, para o teste rodar sem janela (L-50). */

@@ -133,9 +133,34 @@ teste('EMN-F1 novidades: chave geral ausente, corrompida ou não-true vale desli
 
 teste('EMN-F1 novidades: a preferência muda só a conta indicada, sem regravar as outras', function (): void {
     [$priv, $ana, $bia] = novidadesDoisUsuarios();
-    igual('ok', d26_novidades_preferencia($priv, 'ana', false));
+    igual('ok', d26_novidades_preferencia($priv, 'ana', false, 'conta'));
     $contas = d26_contas_listar($priv);
     igual(false, $contas[0]['avisoNovidades'] ?? 'AUSENTE', 'ana saiu');
     igual($bia, $contas[1], 'bia fica exatamente como estava');
-    igual('nao-encontrado', d26_novidades_preferencia($priv, 'ninguem', true), 'login inexistente não cria conta');
+    igual('nao-encontrado', d26_novidades_preferencia($priv, 'ninguem', true, 'conta'), 'login inexistente não cria conta');
+}, false);
+
+teste('EMN-F1b novidades: avisoMudanca malformado é D26Indisponivel; caminho fora da lista também', function (): void {
+    foreach ([null, 'ontem', ['em' => '2026-12-01T10:00:00-03:00']] as $ruim) {
+        $conta = d26_conta_nova('ana', 'hash-ana', false);
+        $conta['avisoMudanca'] = $ruim;
+        igual(D26Indisponivel::class, novidadesErroValidar($conta), 'avisoMudanca = ' . var_export($ruim, true));
+    }
+    foreach (['link', 'conta', 'pergunta', 'painel'] as $ok) {
+        $conta = d26_conta_nova('ana', 'hash-ana', false);
+        $conta['avisoMudanca'] = ['em' => '2026-12-01T10:00:00-03:00', 'caminho' => $ok];
+        igual(null, novidadesErroValidar($conta), "caminho {$ok} passa");
+    }
+    $conta = d26_conta_nova('ana', 'hash-ana', false);
+    $conta['avisoMudanca'] = ['em' => '2026-12-01T10:00:00-03:00', 'caminho' => 'chefe'];
+    igual(D26Indisponivel::class, novidadesErroValidar($conta), 'caminho desconhecido');
+}, false);
+
+teste('EMN-F1b novidades: a preferência grava avisoMudanca com a data e o caminho da mudança', function (): void {
+    [$priv, $ana] = novidadesDoisUsuarios();
+    igual('ok', d26_novidades_preferencia($priv, 'ana', false, 'link'));
+    $conta = d26_contas_buscar($priv, 'ana');
+    igual('link', $conta['avisoMudanca']['caminho'] ?? 'AUSENTE', 'caminho gravado');
+    verdadeiro(is_string($conta['avisoMudanca']['em'] ?? null), 'data gravada em ISO');
+    igual(false, $conta['avisoNovidades'] ?? 'AUSENTE', 'a preferência continua gravada');
 }, false);

@@ -33,6 +33,13 @@ export interface UsuarioAdmin {
   readonly conectado?: boolean;
   /** Instante (epoch de segundos) em que o uso simultâneo bloqueou a conta. Ausente ou `null`: a conta não está bloqueada. */
   readonly bloqueadaEm?: number | null;
+  /** Aviso de novidades da conta (EMN-F1). Ausente em servidor antigo: conta sem o campo vale ligada. */
+  readonly avisoNovidades?: boolean;
+  /** Última mudança da preferência: data e caminho. Ausente ou `null`: nunca mudou. Só o administrador recebe. */
+  readonly avisoMudanca?: {
+    readonly em: string;
+    readonly caminho: 'link' | 'conta' | 'pergunta' | 'painel';
+  } | null;
 }
 
 /**
@@ -52,6 +59,20 @@ const ENVIOS_DO_EMAIL: ReadonlySet<string> = new Set<EnvioDoEmail>([
 ]);
 
 export type AcaoUsuario =
+  | {
+      readonly acao: 'avisos-geral';
+      readonly ligado: boolean;
+    }
+  | {
+      readonly acao: 'avisos-ligar';
+      readonly usuario: string;
+      /** Só para religar quem saiu sozinho: true diz que o aluno pediu para voltar a receber. */
+      readonly confirmacaoAlunoPediu?: true;
+    }
+  | {
+      readonly acao: 'avisos-desligar';
+      readonly usuario: string;
+    }
   | {
       readonly acao: 'criar';
       readonly usuario: string;
@@ -81,6 +102,8 @@ export interface ClienteApi {
   /** JSON cru da Júri (juri/conteudo.php): mesma sessão, sem senha; quem chama valida antes de usar. */
   obterConteudoJuri(): Promise<unknown>;
   listarUsuarios(): Promise<readonly UsuarioAdmin[]>;
+  /** Estado da chave geral do aviso de novidades (EMN-F5): true quando o envio pode sair. */
+  lerAvisoGeral(): Promise<boolean>;
   acaoUsuario(
     pedido: AcaoUsuario
   ): Promise<{ readonly convite?: string; readonly email?: EnvioDoEmail }>;
@@ -119,6 +142,11 @@ export function criarClienteApi(opcoes: OpcoesTransporte = {}): ClienteApi {
       const c = await ler('usuarios.php');
       if (!Array.isArray(c.usuarios)) throw new ErroDeApi(200, 'resposta-invalida');
       return c.usuarios as UsuarioAdmin[];
+    },
+    async lerAvisoGeral() {
+      const c = await ler('usuarios.php');
+      if (typeof c.avisosGeral !== 'boolean') throw new ErroDeApi(200, 'resposta-invalida');
+      return c.avisosGeral;
     },
     async acaoUsuario(pedido) {
       const c = await enviar('usuarios.php', { ...pedido });

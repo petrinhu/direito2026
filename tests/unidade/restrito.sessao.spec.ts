@@ -11,6 +11,7 @@ function clienteFalso(sobrescritas: Partial<ClienteApi> = {}): ClienteApi {
     obterConteudo: vi.fn(async () => conteudoRestritoFalso()),
     obterConteudoJuri: vi.fn(async () => ({})),
     listarUsuarios: vi.fn(async () => []),
+    lerAvisoGeral: vi.fn(async () => true),
     acaoUsuario: vi.fn(async () => ({})),
     ...sobrescritas
   };

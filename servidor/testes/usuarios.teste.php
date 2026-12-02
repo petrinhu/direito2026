@@ -30,7 +30,7 @@ teste('usuarios.php: admin lista sem NUNCA expor o hash', function (): void {
     // 'usoSimultaneo' e 'bloqueadaEm' entram pelo BL-B1 (só o contador e o instante do bloqueio, nunca os marcadores).
     // 'conectado' entra pela ADM-F3 (presença: sessão aberta, sem IP nem id de sessão).
     // 'avisoNovidades' entra pela EMN-F1 (o booleano da preferência; avisoPerguntadoEm não sai).
-    igual(['usuario', 'admin', 'ativo', 'deveTrocarSenha', 'avisoNovidades', 'criadoEm', 'ultimoLogin', 'aparelhos', 'convite', 'conviteExpiraEm', 'email', 'envioFalhouEm', 'usoSimultaneo', 'bloqueadaEm', 'conectado'], array_keys($lista[0]), 'campos exatos');
+    igual(['usuario', 'admin', 'ativo', 'deveTrocarSenha', 'avisoNovidades', 'avisoMudanca', 'criadoEm', 'ultimoLogin', 'aparelhos', 'convite', 'conviteExpiraEm', 'email', 'envioFalhouEm', 'usoSimultaneo', 'bloqueadaEm', 'conectado'], array_keys($lista[0]), 'campos exatos');
     // O token de descadastro (EMN-F1) é derivado e nunca vai à resposta: nem o da conta listada.
     require_once RAIZ_REPO . '/public/api/nucleo/novidades.php';
     $contaComum = array_values(array_filter($a->lerUsuarios()['usuarios'], static fn (array $u): bool => $u['usuario'] === 'comum1'))[0];

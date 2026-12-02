@@ -83,7 +83,7 @@ function novidadesFalhaMensagem(array $dados): ?string
 function novidadesNormalizar(string $montada): string
 {
     $montada = (string) preg_replace('/^Date: .*$/m', 'Date: DATA', $montada);
-    return (string) preg_replace('/^Message-ID: <[0-9a-f]{32}@/m', 'Message-ID: <ID@', $montada);
+    return (string) preg_replace('/^Message-ID: <[0-9a-f]{32}@[^>]+>/m', 'Message-ID: <ID@example.test>', $montada);
 }
 
 teste('novidades-correio: (c) convite novo: parágrafo verbatim, cauda de R14 preservada e o antigo sai', function (): void {

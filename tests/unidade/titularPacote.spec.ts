@@ -24,7 +24,7 @@ describe('titularPacote: leitura da fonte única', () => {
   });
 
   it('recusa fonte sem TITULAR ou sem CONTATO_EMAIL', () => {
-    expect(() => lerFonteTitular("export const CONTATO_EMAIL = 'a@b.co';")).toThrow(/TITULAR/);
+    expect(() => lerFonteTitular("export const CONTATO_EMAIL = 'a@b.test';")).toThrow(/TITULAR/);
     expect(() => lerFonteTitular("export const TITULAR = 'X';")).toThrow(/CONTATO_EMAIL/);
   });
 });
@@ -59,7 +59,7 @@ describe('titularPacote: arquivo do titular no app', () => {
 
   it('escapa aspas do nome de modo que a leitura de volta dê o mesmo valor', () => {
     const titular = 'Nome com \'aspas\' e "duplas"';
-    const texto = arquivoTitularJs({ titular, contato: 'c@d.co', data: '2026-12-01' });
+    const texto = arquivoTitularJs({ titular, contato: 'c@d.test', data: '2026-12-01' });
     const achado = /^export const TITULAR = (".*");$/m.exec(texto);
     expect(achado).not.toBeNull();
     expect(JSON.parse(achado?.[1] ?? '""')).toBe(titular);

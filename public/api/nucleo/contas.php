@@ -967,8 +967,12 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
                         $c['avisoMudanca'] = d26_aviso_mudanca_nova('painel');
                         break;
                     case 'avisos-desligar':
-                        $c['avisoNovidades'] = false;
-                        $c['avisoMudanca'] = d26_aviso_mudanca_nova('painel');
+                        // EMN-SEG2: conta já desligada não regrava a marca. Quem saiu pelo link segue como 'link' e
+                        // exige a confirmação do aluno para religar; o caminho só muda na troca de preferência.
+                        if (($c['avisoNovidades'] ?? true) !== false) {
+                            $c['avisoNovidades'] = false;
+                            $c['avisoMudanca'] = d26_aviso_mudanca_nova('painel');
+                        }
                         break;
                     default:
                         return 'nao-encontrado';

@@ -136,3 +136,15 @@ teste('EMN-F5 avisos: religar quem respondeu "não" na pergunta (caminho pergunt
     igual(200, $a->entrar()->post('/api/usuarios.php', ['acao' => 'avisos-ligar', 'usuario' => 'ana', 'confirmacaoAlunoPediu' => true])->status, 'com confirmação religa');
     $a->parar();
 });
+
+teste('EMN-SEG2 avisos: desligar uma conta já desligada pelo link não regrava o caminho (link, desligar, ligar sem confirmação dá aluno-saiu-sozinho)', function (): void {
+    $a = avisosAmbiente('link');
+    $admin = $a->entrar();
+    igual(200, $admin->post('/api/usuarios.php', ['acao' => 'avisos-desligar', 'usuario' => 'ana'])->status, 'desligar a conta já desligada');
+    igual('link', avisosContaDe($a, 'ana')['avisoMudanca']['caminho'] ?? 'AUSENTE', 'o caminho link continua gravado');
+    $r = $admin->post('/api/usuarios.php', ['acao' => 'avisos-ligar', 'usuario' => 'ana']);
+    igual(409, $r->status, 'religar sem confirmação recusa');
+    igual('aluno-saiu-sozinho', $r->json()['erro'] ?? 'AUSENTE', 'código aluno-saiu-sozinho');
+    igual(false, avisosContaDe($a, 'ana')['avisoNovidades'] ?? 'AUSENTE', 'ana segue desligada');
+    $a->parar();
+});

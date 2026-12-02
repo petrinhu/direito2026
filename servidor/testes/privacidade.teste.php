@@ -184,6 +184,18 @@ teste('privacidade: [menor 1] as medidas de segurança aparecem sem os números 
     }
 });
 
+// Menor 3 (líder, 02/12, ~06:23): o log das ações de aviso do admin (avisos-admin.jsonl, ramo emn-menores) segue a regra
+// do registro de descadastros: guarda quem fez, a ação, o código da conta afetada e a data, sem IP; fica pelo prazo da
+// conta, e as linhas da conta saem quando ela é excluída. Só o texto: o código fica no emn-menores.
+teste('privacidade: [menor 3] cita o registro das ações de quem administra nos avisos: sem IP, prazo da conta, apagado na exclusão', function (): void {
+    $corpo = pv_pagina_teste();
+    contem('<p><strong>Registro das ações de quem administra nos avisos.</strong> Quando quem administra liga ou desliga os seus avisos de novidades pelo painel, o site anota quem fez, a ação, o código da sua conta e a data, sem o endereço IP. Essas anotações ficam enquanto a conta existir e são apagadas quando ela é excluída.</p>', $corpo, 'menor 3: o que o registro do painel guarda, sem IP, e o prazo');
+    $descadastros = strpos($corpo, '<strong>Registro de descadastros.</strong>');
+    $painel = strpos($corpo, '<strong>Registro das ações de quem administra nos avisos.</strong>');
+    $copias = strpos($corpo, '<strong>Cópias de segurança.</strong>');
+    verdadeiro(is_int($descadastros) && is_int($painel) && is_int($copias) && $descadastros < $painel && $painel < $copias, 'menor 3: o registro do painel vem logo depois do registro de descadastros');
+});
+
 teste('privacidade: [menor 4] quem administra apaga as cópias de segurança à mão, em até 7 dias', function (): void {
     $corpo = pv_pagina_teste();
     contem('A cópia fica no servidor da hospedagem e, cifrada, no computador de quem administra. Quem administra o site apaga cada cópia à mão, em até 7 dias. Por isso, o e-mail de uma conta excluída ainda pode existir numa cópia até esse prazo.</p>', $corpo, 'menor 4: descarte à mão, em até 7 dias');

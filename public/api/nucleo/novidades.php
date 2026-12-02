@@ -166,14 +166,16 @@ const D26_DESCADASTROS_REGISTRO = 'novidades-descadastros.jsonl';
 /**
  * Prazo das cópias de segurança (7 dias, privacidade-texto.php:40). Uma linha "excluida" do registro sai depois dele (I-4):
  * a reaplicação só precisa dela enquanto a cópia restaurada pode ser tão antiga quanto o prazo. Decisão própria, separada
- * do prazo de envios (D7), e a ratificar pelo líder (docs/publicacao.md, R-USU).
+ * do prazo de envios (D7). Decidido pelo líder em 02/12 (I-4), registrado em docs/publicacao.md, R-USU.
  */
 const D26_COPIAS_SEGURANCA_S = 7 * 86400;
 
 /**
- * Código de uma conta no registro de mudanças (EMN-R-USU): sha256 com domínio próprio, sobre o uid.
- * Unkeyed de propósito: o uid tem 128 bits aleatórios (não se adivinha), e o código não muda se a chave
- * do token for girada (senão o CLI de reaplicação deixaria de achar quem saiu). Null se o uid não está no formato.
+ * Código de uma conta no registro de mudanças (EMN-R-USU): sha256 com domínio próprio, sobre o uid. É PSEUDONIMIZAÇÃO
+ * (LGPD art. 13, § 4º), não anonimização. Sem HMAC, por decisão do CISO (02/12): o uid vem de random_bytes(16), 128 bits,
+ * não se enumera nem se inverte por força bruta; uma chave ficaria no mesmo privado que o usuarios.json, e perdê-la ou
+ * girá-la quebraria a reaplicação e a dedupe. O código não muda se a chave do token for girada (senão o CLI de
+ * reaplicação deixaria de achar quem saiu). Null se o uid não está no formato.
  */
 function d26_aviso_codigo_uid(mixed $uid): ?string
 {

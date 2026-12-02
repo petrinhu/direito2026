@@ -32,7 +32,11 @@ const D26_AVISAR_SUBTETO = 40;
 /** Marcador que só um privado sintético de teste tem (I-1): sem ele, --smtp-local recusa. Nunca no servidor. */
 const D26_E2E_MARCADOR = 'e2e-sintetico.marcador';
 
-/** Código do registro de envios: derivado do uid, por outra chave que a do token de descadastro (nunca o e-mail). */
+/**
+ * Código do registro de envios: derivado do uid, sha256 com domínio próprio, sem chave (nunca o e-mail). É
+ * pseudonimização (LGPD art. 13, § 4º), e não anonimização; sem HMAC, por decisão do CISO (02/12), porque o uid
+ * vem de random_bytes(16).
+ */
 function d26_avisar_codigo(string $uid): string
 {
     return hash('sha256', 'envio-novidades' . "\0" . $uid);

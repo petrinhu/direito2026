@@ -78,6 +78,7 @@ function apagar(): void {
           class="rodape__logo"
         />
         <span>Caderno de Direito é um oferecimento de drpetrus.top</span>
+        <span class="rodape__so-leitor">(abre em nova aba)</span>
       </a>
     </p>
     <p class="rodape__direitos">
@@ -99,6 +100,14 @@ function apagar(): void {
 </template>
 
 <style scoped>
+.rodape__so-leitor {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .rodape {
   padding: var(--esp-6, 2rem) var(--esp-5, 1.5rem);
   text-align: center;

@@ -486,7 +486,7 @@ function d26_avisar_principal(array $argv): int
     require __DIR__ . '/apoio/cli.php';
     d26_cli_carregar_nucleo($cmd, ['config', 'armazenamento', 'respostas', 'contas', 'limite', 'correio', 'novidades']);
 
-    [$pos, $opc] = d26_cli_separar($cmd, array_slice($argv, 1), ['simular', 'enviar', 'somente-admin', 'versao', 'confirmar']);
+    [$pos, $opc] = d26_cli_separar($cmd, array_slice($argv, 1), ['simular', 'enviar', 'somente-admin', 'versao', 'confirmar', 'smtp-local']);
     foreach (['simular', 'enviar', 'somente-admin'] as $flag) {
         if (($opc[$flag] ?? '') !== '') {
             d26_cli_falha($cmd, "--$flag não leva valor");
@@ -510,6 +510,17 @@ function d26_avisar_principal(array $argv): int
         d26_cli_falha($cmd, 'versao.json ilegível: falta versao ou historico');
     }
 
+    // Só para o teste do e2e: o SMTP falso em loopback. Sem a flag, o envio segue o caminho de produção.
+    $transporte = null;
+    if (array_key_exists('smtp-local', $opc)) {
+        $porta = $opc['smtp-local'];
+        $loopback = preg_match('/^[1-9][0-9]{0,4}$/D', $porta) === 1 ? d26_correio_loopback('tcp://127.0.0.1:' . $porta) : null;
+        if ($loopback === null) {
+            d26_cli_falha($cmd, '--smtp-local recusado: só a porta numérica de 127.0.0.1');
+        }
+        $transporte = ['endereco' => $loopback, 'tls' => false];
+    }
+
     $o = [
         'priv' => $priv,
         'versaoNoAr' => $versao['versao'],
@@ -528,8 +539,8 @@ function d26_avisar_principal(array $argv): int
         'pausa' => static function (int $s): void {
             sleep($s);
         },
-        'enviar' => static function (array $msg) use ($priv): void {
-            d26_correio_enviar($msg, $priv);
+        'enviar' => static function (array $msg) use ($priv, $transporte): void {
+            d26_correio_enviar($msg, $priv, $transporte);
         },
         'linkSair' => static function (string $uid, string $login) use ($priv): string {
             $token = d26_novidades_token($priv, ['uid' => $uid]) ?? '';

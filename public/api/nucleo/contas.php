@@ -970,6 +970,7 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
                         }
                         $c['avisoNovidades'] = true;
                         $c['avisoMudanca'] = d26_aviso_mudanca_nova('painel');
+                        d26_aviso_registrar($priv, $c, true, 'painel');
                         break;
                     case 'avisos-desligar':
                         // EMN-SEG2: conta já desligada não regrava a marca. Quem saiu pelo link segue como 'link' e
@@ -977,6 +978,7 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
                         if (($c['avisoNovidades'] ?? true) !== false) {
                             $c['avisoNovidades'] = false;
                             $c['avisoMudanca'] = d26_aviso_mudanca_nova('painel');
+                            d26_aviso_registrar($priv, $c, false, 'painel');
                         }
                         break;
                     default:

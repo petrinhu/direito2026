@@ -150,11 +150,64 @@ function d26_novidades_geral_ligada(string $priv): bool
 function d26_novidades_preferencia(string $priv, string $login, bool $ligado, string $caminho): string
 {
     $marca = d26_aviso_mudanca_nova($caminho);
-    return d26_contas_mutar($priv, $login, static function (array &$conta) use ($ligado, $marca): string {
+    return d26_contas_mutar($priv, $login, static function (array &$conta) use ($priv, $ligado, $marca, $caminho): string {
         $conta['avisoNovidades'] = $ligado;
         $conta['avisoMudanca'] = $marca;
+        d26_aviso_registrar($priv, $conta, $ligado, $caminho);
         return 'ok';
     });
+}
+
+/** Arquivo do registro de mudanças do aviso (EMN-R-USU), dentro do privado. Só acréscimo. */
+const D26_DESCADASTROS_REGISTRO = 'novidades-descadastros.jsonl';
+
+/**
+ * Código de uma conta no registro de mudanças (EMN-R-USU): sha256 com domínio próprio, sobre o uid.
+ * Unkeyed de propósito: o uid tem 128 bits aleatórios (não se adivinha), e o código não muda se a chave
+ * do token for girada (senão o CLI de reaplicação deixaria de achar quem saiu). Null se o uid não está no formato.
+ */
+function d26_aviso_codigo_uid(mixed $uid): ?string
+{
+    if (!is_string($uid) || preg_match('/^[0-9a-f]{32}$/D', $uid) !== 1) {
+        return null;
+    }
+    return hash('sha256', 'descadastro|' . $uid);
+}
+
+/**
+ * Acrescenta UMA linha ao registro de mudanças do aviso: código, data ISO, caminho e estado novo. Nada mais
+ * (LGPD: o mínimo para reaplicar um descadastro depois de restaurar o usuarios.json). Quem chama já tem o
+ * usuarios.json sob a trava; a falha de gravação lança D26Indisponivel e a mudança não acontece (falha fechada).
+ *
+ * @param array<string, mixed> $conta
+ */
+function d26_aviso_registrar(string $priv, array $conta, bool $ligado, string $caminho): void
+{
+    $codigo = d26_aviso_codigo_uid($conta['uid'] ?? null);
+    if ($codigo === null || !in_array($caminho, D26_AVISO_CAMINHOS, true)) {
+        throw new D26Indisponivel('conta sem uid no formato: a mudança do aviso não tem código para o registro');
+    }
+    $linha = json_encode(
+        ['codigo' => $codigo, 'em' => gmdate('c'), 'caminho' => $caminho, 'avisoNovidades' => $ligado],
+        JSON_THROW_ON_ERROR
+    ) . "\n";
+    $antiga = umask(0077);
+    try {
+        $h = @fopen($priv . '/' . D26_DESCADASTROS_REGISTRO, 'ab');
+        if ($h === false) {
+            throw new D26Indisponivel('falha ao abrir o registro de mudanças do aviso');
+        }
+        try {
+            if (fwrite($h, $linha) !== strlen($linha) || !fflush($h)) {
+                throw new D26Indisponivel('falha ao gravar o registro de mudanças do aviso');
+            }
+            @fsync($h);
+        } finally {
+            fclose($h);
+        }
+    } finally {
+        umask($antiga);
+    }
 }
 
 /**

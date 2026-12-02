@@ -191,9 +191,9 @@ if ($acao === 'desbloquear') {
         d26_log_erro_em($priv, 'usuarios', 'desbloquear: contadores não zerados (' . get_class($e) . ')');
     }
 }
-// ADM-F3: a presença da conta excluída sai junto, depois do ok da exclusão. ADM-F6b: desativada também sai (sem
-// conta ativa não há sessão aberta para mostrar).
-if ($acao === 'excluir' || $acao === 'desativar') {
+// ADM-F6b: desativada sai da presença (sem conta ativa não há sessão aberta para mostrar). A presença da conta
+// excluída sai antes, na limpeza de d26_admin_agir (N-10), e não por aqui.
+if ($acao === 'desativar') {
     d26_presenca_apagar($priv, $alvo, null);
 }
 d26_responder(200, ['ok' => true]);

@@ -579,11 +579,10 @@ function d26_conta_publica(array $c, ?int $agora = null, ?bool $conectado = null
  */
 function d26_contas_mutar(string $priv, string $login, callable $fn): string
 {
-    $excluida = null; // N-6: a linha de exclusão sai só depois da gravação do usuarios.json
-    $r = d26_atualizar_json(
+    return d26_atualizar_json(
         d26_contas_arquivo($priv),
         D26_CONTAS_PADRAO,
-        static function (array &$d) use ($login, $fn, &$excluida): string {
+        static function (array &$d) use ($login, $fn, $priv): string {
             $d['usuarios'] = array_values($d['usuarios'] ?? []);
             foreach ($d['usuarios'] as $i => $c) {
                 if ($c['usuario'] !== $login) {
@@ -591,7 +590,8 @@ function d26_contas_mutar(string $priv, string $login, callable $fn): string
                 }
                 $r = $fn($c);
                 if ($r === 'excluida') {
-                    $excluida = $c;
+                    // N-10: a limpeza (registros e presença) sai ANTES de a conta sair do usuarios.json; se falhar, a conta fica
+                    d26_conta_limpar_excluida_sob_trava($priv, $c);
                     array_splice($d['usuarios'], $i, 1);
                 } else {
                     $d['usuarios'][$i] = $c;
@@ -603,10 +603,6 @@ function d26_contas_mutar(string $priv, string $login, callable $fn): string
         false,
         false
     );
-    if ($excluida !== null) {
-        d26_aviso_excluir_conta($priv, $excluida);
-    }
-    return $r;
 }
 
 /** @return array<string, mixed> conta nova: nasce com deveTrocarSenha e uid/versaoSessao aleatórios */
@@ -896,7 +892,7 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
             }
             if ($acao === 'avisos-geral') {
                 // SEG2 (5): a chave geral é gravada só depois de o ator passar na revalidação, sob esta trava.
-                d26_avisos_admin_registrar($priv, (string) $ator['usuario'], 'avisos-geral', null, $geral === true);
+                d26_avisos_admin_registrar_ou_desligar($priv, (string) $ator['usuario'], 'avisos-geral', null, $geral === true);
                 d26_novidades_geral_gravar($priv, $geral === true);
                 return 'ok';
             }
@@ -1003,10 +999,14 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
                 $d = $original;
                 return 'ultimo-admin';
             }
+            foreach ($excluidas as $ex) {
+                // N-10: a limpeza da exclusão (registros e presença) sai ANTES de a conta sair do usuarios.json
+                d26_conta_limpar_excluida_sob_trava($priv, $ex);
+            }
             if (in_array($acao, ['avisos-ligar', 'avisos-desligar'], true)) {
                 // EMN-AUD: log de auditoria da ação do admin, sem IP (quem, o quê, quando).
                 // O alvo entra como código do uid (nunca o login): o log não guarda nome de aluno.
-                d26_avisos_admin_registrar($priv, (string) $ator['usuario'], $acao, d26_aviso_codigo_uid($us[$i]['uid'] ?? null), $acao === 'avisos-ligar');
+                d26_avisos_admin_registrar_ou_desligar($priv, (string) $ator['usuario'], $acao, d26_aviso_codigo_uid($us[$i]['uid'] ?? null), $acao === 'avisos-ligar');
             }
             $d['usuarios'] = $us;
             return 'ok';
@@ -1014,11 +1014,6 @@ function d26_admin_agir(string $priv, array $ator, string $acao, string $alvo, ?
         false,
         false
     );
-    if ($resultado === 'ok') {
-        foreach ($excluidas as $ex) { // N-6: depois da gravação do usuarios.json
-            d26_aviso_excluir_conta($priv, $ex);
-        }
-    }
     return $resultado;
 }
 

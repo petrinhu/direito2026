@@ -124,7 +124,7 @@ describe('separador do pacote', () => {
     expect(r.status).toBe(0);
     expect(listar(join(saida, 'webroot'))).toEqual([...WEBROOT_ESPERADO].sort());
     expect(listar(join(saida, 'app'))).toEqual(
-      ['manifesto.json', 'versao.json', ...APP_ESPERADO].sort()
+      ['manifesto.json', 'versao.json', 'privacidade-titular.js', ...APP_ESPERADO].sort()
     );
   });
 
@@ -138,8 +138,10 @@ describe('separador do pacote', () => {
     };
     expect(manifesto.versao).toBe(BUILD.version);
     const arquivos = manifesto.arquivos;
-    expect(Object.keys(arquivos).sort()).toEqual(['versao.json', ...APP_ESPERADO].sort());
-    for (const caminho of ['versao.json', ...APP_ESPERADO]) {
+    expect(Object.keys(arquivos).sort()).toEqual(
+      ['versao.json', 'privacidade-titular.js', ...APP_ESPERADO].sort()
+    );
+    for (const caminho of ['versao.json', 'privacidade-titular.js', ...APP_ESPERADO]) {
       const entrada = arquivos[caminho];
       expect(Object.keys(entrada ?? {}).sort()).toEqual(['bytes', 'md5', 'tipo']);
       expect(entrada?.md5).toBe(md5(join(saida, 'app', caminho)));
@@ -149,6 +151,7 @@ describe('separador do pacote', () => {
     expect(arquivos['assets/busca-indice.json']?.tipo).toBe('application/json');
     expect(arquivos['assets/fonte-abc123.woff2']?.tipo).toBe('font/woff2');
     expect(arquivos['versao.json']?.tipo).toBe('application/json');
+    expect(arquivos['privacidade-titular.js']?.tipo).toBe('text/javascript');
   });
 
   it('saída informa a contagem da varredura e falharam=0', () => {

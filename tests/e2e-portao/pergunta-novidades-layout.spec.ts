@@ -27,7 +27,10 @@ async function focaveisCobertos(page: Page): Promise<string[]> {
       if (bloco.contains(el) || el.getClientRects().length === 0) continue;
       const r = el.getBoundingClientRect();
       const cruza =
-        r.left < caixa.right && r.right > caixa.left && r.top < caixa.bottom && r.bottom > caixa.top;
+        r.left < caixa.right &&
+        r.right > caixa.left &&
+        r.top < caixa.bottom &&
+        r.bottom > caixa.top;
       if (cruza) cobertos.push(el.outerHTML.slice(0, 120));
     }
     return cobertos;
@@ -42,19 +45,20 @@ for (const largura of [360, 1280]) {
       page
     }) => {
       if (ampliada) {
-        await page.addInitScript((chave) => localStorage.setItem(chave, 'true'), CHAVE_MODO_ADAPTADO);
+        await page.addInitScript(
+          (chave) => localStorage.setItem(chave, 'true'),
+          CHAVE_MODO_ADAPTADO
+        );
       }
       await page.setViewportSize({ width: largura, height: 740 });
       await entrarNoApp(page, CONTA_ANA_PAULA);
       await expect(page.locator(CAIXA_PERGUNTA)).toBeVisible();
       await page.evaluate(() => window.scrollTo(0, 0));
 
-      const posicao = await page
-        .locator(BLOCO_PERGUNTA)
-        .evaluate((el) => ({
-          dentroDoMain: el.closest('#conteudo-principal') !== null,
-          position: getComputedStyle(el).position
-        }));
+      const posicao = await page.locator(BLOCO_PERGUNTA).evaluate((el) => ({
+        dentroDoMain: el.closest('#conteudo-principal') !== null,
+        position: getComputedStyle(el).position
+      }));
 
       expect(posicao.dentroDoMain, 'a pergunta fica dentro do <main>').toBe(true);
       expect(posicao.position, 'a pergunta não é fixa nem sticky').not.toMatch(/fixed|sticky/);

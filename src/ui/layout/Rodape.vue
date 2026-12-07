@@ -70,13 +70,7 @@ function apagar(): void {
         rel="noopener"
         class="rodape__link-oferecimento"
       >
-        <img
-          :src="logoOferecimento"
-          width="95"
-          height="53"
-          alt=""
-          class="rodape__logo"
-        />
+        <img :src="logoOferecimento" width="95" height="53" alt="" class="rodape__logo" />
         <span>Caderno de Direito é um oferecimento de drpetrus.top</span>
         <span class="rodape__so-leitor">(abre em nova aba)</span>
       </a>

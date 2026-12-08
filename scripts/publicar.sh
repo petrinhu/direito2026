@@ -543,14 +543,36 @@ copiar_dispositivos() {
     recusar "não copiei os dispositivos.ts para o clone (motivo acima)"
 }
 
+# PUB-DENTRO-PESADO: 0 se algum ancestral deste processo é o pesado ($PESADO). Sobe pela árvore com PPid de
+# /proc/<pid>/status e lê os argumentos de /proc/<pid>/cmdline (separados por NUL). Limite de 64 saltos.
+# Chamar o pesado de dentro entraria na fila atrás do de fora, que o segura: deadlock até o teto.
+dentro_do_pesado() {
+  local atual=$$ saltos=0 arg
+  while [ -n "$atual" ] && [ "$atual" -gt 1 ] && [ "$saltos" -lt 64 ]; do
+    if [ -r "/proc/$atual/cmdline" ]; then
+      while IFS= read -r -d '' arg || [ -n "$arg" ]; do
+        [ "$arg" = "$PESADO" ] && return 0
+      done < "/proc/$atual/cmdline"
+    fi
+    atual="$(awk '/^PPid:/ {print $2}' "/proc/$atual/status" 2>/dev/null)"
+    saltos=$((saltos + 1))
+  done
+  return 1
+}
+
 rodar_preci() {
   local log="$ESPACO/preci.log" rc=0 base_verde=""
   local -a envoltorio=() fila=()
   mkdir -p "$PRECI_TMPDIR"
   # PUB-PESADO: o preci é trabalho pesado; com o pesado presente, entra na fila dele (um pesado por vez na
   # máquina). O rc do pesado é o rc do preci (124 se estourar o teto), então a recusa abaixo não muda.
+  # Se o publicar já roda dentro do pesado, o preci segue direto: chamar o pesado de dentro é deadlock.
   if [ -x "$PESADO" ]; then
-    fila=("$PESADO" --teto "$PESADO_TETO_PRECI_MIN" --)
+    if dentro_do_pesado; then
+      printf 'publicar: já dentro do pesado; o preci roda direto, sem nova fila\n' > "$log"
+    else
+      fila=("$PESADO" --teto "$PESADO_TETO_PRECI_MIN" --)
+    fi
   fi
   # Base do seletivo (decisão do líder de 26/11): o último verde é lido AQUI, fora da caixa, cujo HOME é
   # outro (não enxerga nem grava o estado do usuário). Vai para o preci por variável, que atravessa a caixa.
@@ -563,7 +585,7 @@ rodar_preci() {
   echo "publicar: preci no clone (saída em arquivo privado; não é exibida, pode citar trechos do conteúdo restrito)"
   (cd "$CLONE" && CADERNO_RESTRITO="$CONTEUDO_RESTRITO" CADERNO_RESTRITO_JURI="$CADERNO_RESTRITO_JURI" \
     TMPDIR="$PRECI_TMPDIR" PRECI_BASE_VERDE="$base_verde" "${fila[@]}" "${envoltorio[@]}" bash scripts/preci.sh) \
-    > "$log" 2>&1 || rc=$?
+    >> "$log" 2>&1 || rc=$?
   if [ "$rc" -ne 0 ]; then
     grep -E '^FALHOU' "$log" | sed 's/^/publicar: /' >&2 || true
     recusar "preci reprovou (código $rc); nada foi commitado nem tagueado"

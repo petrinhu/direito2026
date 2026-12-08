@@ -18,7 +18,9 @@ test('a 1280x720, em nenhuma rolagem em que aparece, o quadro Hoje cobre o Confi
   await page.waitForTimeout(300);
 
   const coberturas = await page.evaluate(async () => {
-    const botao = document.querySelector<HTMLElement>('section.aviso-novidades button.aviso-novidades__botao');
+    const botao = document.querySelector<HTMLElement>(
+      'section.aviso-novidades button.aviso-novidades__botao'
+    );
     if (!botao) throw new Error('a pergunta de novidades não apareceu');
     const maximo = document.documentElement.scrollHeight - window.innerHeight;
     const cobertos: number[] = [];

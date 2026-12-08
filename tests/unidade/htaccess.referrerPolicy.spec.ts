@@ -19,13 +19,14 @@ describe('public/.htaccess: Referrer-Policy (REF-POL, REF-POL-DESC)', () => {
       .filter((linha) => /^Header\b/.test(linha) && /Referrer-Policy/i.test(linha));
     expect(linhas).toEqual([
       'Header always set Referrer-Policy "same-origin"',
-      'Header always set Referrer-Policy "strict-origin"',
+      'Header always set Referrer-Policy "strict-origin"'
     ]);
     expect(texto.split('\n').filter((linha) => /^\s*Header\b.*setifempty/.test(linha))).toEqual([]);
   });
 
   it('o strict-origin está dentro de FilesMatch "^novidades-parar\\.php$"', () => {
-    const bloco = /<FilesMatch "\^novidades-parar\\\.php\$">\s*Header always set Referrer-Policy "strict-origin"\s*<\/FilesMatch>/;
+    const bloco =
+      /<FilesMatch "\^novidades-parar\\\.php\$">\s*Header always set Referrer-Policy "strict-origin"\s*<\/FilesMatch>/;
     expect(texto).toMatch(bloco);
   });
 });

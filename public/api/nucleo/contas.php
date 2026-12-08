@@ -194,8 +194,8 @@ function d26_teste_marcar(string $fase): void
 /**
  * Gancho de teste de corrida DETERMINÍSTICO: se existir PRIV/pausa-<ponto>, o
  * processo avisa que chegou (linha em PRIV/pausado-<ponto>) e dorme até o
- * marcador sumir (teto de 15 s, para um bug nunca pendurar a suíte). Só age sob
- * php -S com D26_PRIVADO; em produção (PHP_SAPI nunca é cli-server) não faz
+ * marcador sumir (teto de 15 s, ou D26_PAUSA_TETO, para um bug nunca pendurar a suíte; ao sair grava
+ * uma linha em PRIV/saiu-<ponto>). Só age sob php -S com D26_PRIVADO; em produção (PHP_SAPI nunca é cli-server) não faz
  * nada. Chamado SEMPRE fora de qualquer lock. $chave (login do ator) permite
  * pausar só um dos processos que chegam ao mesmo ponto.
  */
@@ -214,13 +214,18 @@ function d26_teste_pausar(string $ponto, string $chave = ''): void
         return;
     }
     @file_put_contents($dir . '/pausado-' . $ponto, "1\n", FILE_APPEND | LOCK_EX);
-    $limite = microtime(true) + 15;
+    // Teto de segurança da pausa: 15 s por padrão; o teste de concorrência pode trocar por D26_PAUSA_TETO (segundos).
+    $teto = getenv('D26_PAUSA_TETO');
+    $segundos = is_string($teto) && ctype_digit($teto) && (int) $teto > 0 ? (int) $teto : 15;
+    $limite = microtime(true) + $segundos;
     // clearstatcache: o PHP guarda o último resultado de stat; sem limpar, is_file repete "existe" e a pausa
     // nunca é solta (medido: o pedido ficava parado até o teto de 15 s, e o teste lia o estado antes da gravação).
     while (is_file($dir . '/pausa-' . $ponto) && microtime(true) < $limite) {
         clearstatcache(true, $dir . '/pausa-' . $ponto);
         usleep(10000);
     }
+    // Saída do ponto (aditivo): o teste compara chegadas com saídas para provar que os pedidos estavam juntos.
+    @file_put_contents($dir . '/saiu-' . $ponto, "1\n", FILE_APPEND | LOCK_EX);
 }
 
 /**

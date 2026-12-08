@@ -287,10 +287,11 @@ final class Ambiente
     private $processo = null;
 
     private int $workers = 0;
+    private int $pausaTeto = 0;
     public string $prepend = '';
 
     /**
-     * @param array{docroot?:string, docrootDir?:string, semRoteador?:bool, admin?:bool, deveTrocar?:bool, workers?:int, prepend?:string} $opcoes
+     * @param array{docroot?:string, docrootDir?:string, semRoteador?:bool, admin?:bool, deveTrocar?:bool, workers?:int, pausaTeto?:int, prepend?:string} $opcoes
      *  docrootDir: pasta absoluta do webroot a servir (ex.: o webroot do pacote, LU-F4.3); tem prioridade sobre docroot.
      *  prepend: caminho de um arquivo carregado como auto_prepend_file do php -S (SAPI falso, só nos testes que pedem).
      */
@@ -323,6 +324,7 @@ final class Ambiente
             $a->semearUsuario(self::LOGIN_ADMIN, self::SENHA_ADMIN, true, $opcoes['deveTrocar'] ?? false);
         }
         $a->workers = (int) ($opcoes['workers'] ?? 0);
+        $a->pausaTeto = (int) ($opcoes['pausaTeto'] ?? 0);
         $a->prepend = (string) ($opcoes['prepend'] ?? '');
         self::$vivos[] = $a; // antes de iniciar: se o php -S falhar, ainda assim é limpo
         $a->iniciar((bool) ($opcoes['semRoteador'] ?? false));
@@ -423,6 +425,9 @@ final class Ambiente
         $env['D26_APP'] = $this->app;
         if ($this->workers > 1) {
             $env['PHP_CLI_SERVER_WORKERS'] = (string) $this->workers;
+        }
+        if ($this->pausaTeto > 0) {
+            $env['D26_PAUSA_TETO'] = (string) $this->pausaTeto; // teto dos ganchos de pausa deste servidor (segundos)
         }
         $saida = $this->raiz . '/servidor.log';
         $this->processo = proc_open(

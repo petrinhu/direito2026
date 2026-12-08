@@ -21,7 +21,11 @@ RewriteRule ^ api/portao.php [L]
   Header always set X-Robots-Tag "noindex, nofollow"
   Header always set X-Content-Type-Options "nosniff"
   Header always set X-Frame-Options "DENY"
-  Header always set Referrer-Policy "same-origin"
+  # same-origin é o padrão só para a resposta que não traz Referrer-Policy. setifempty (e não set) deixa o
+  # valor do PHP valer: o convite e o descadastro pedem strict-origin (D26_REFERRER_API, por requisição).
+  # Não duplica: setifempty põe o valor só se a tabela always ainda não tem o cabeçalho, e não soma um
+  # segundo. Não acrescente aqui uma linha Referrer-Policy com set, nem sem always: outra tabela.
+  Header always setifempty Referrer-Policy "same-origin"
   Header always set Strict-Transport-Security "max-age=31536000"
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=(), interest-cohort=()"
   # Erros de api/ que as duas regras acima devolvem (403 de api/nucleo e 404 do resto de api/) saem sem

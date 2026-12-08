@@ -129,7 +129,41 @@ conferir_build() {
     echo "recibo: a rodada testaria um build velho. Rode $comando. Nada rodado, nada gravado." >&2
     return 1
   fi
-  echo "recibo: build em dist-pacote/app da versão $esperada, igual ao package.json"
+  # RECIBO-BUILD-DO-HEAD: o build tem de ser posterior ao commit do HEAD. Mesma versão não basta: um build
+  # feito antes das mudanças de API tem a mesma "versao" e testaria código velho. Resolução de segundos
+  # (commit e mtime); um build feito no mesmo segundo do commit passa.
+  local t_commit t_build sha_curto
+  t_commit="$(git -C "$raiz_build" log -1 --format=%ct HEAD 2>/dev/null)" || t_commit=""
+  t_build="$(node -e 'process.stdout.write(String(Math.floor(require("fs").statSync(process.argv[1]).mtimeMs / 1000)))' \
+    "$raiz_build/dist-pacote/app/versao.json" 2>/dev/null)" || t_build=""
+  if [ -z "$t_commit" ] || [ -z "$t_build" ]; then
+    echo "recibo: não foi possível comparar o build com o commit HEAD; nada rodado, nada gravado" >&2
+    return 1
+  fi
+  if [ "$t_build" -lt "$t_commit" ]; then
+    sha_curto="$(git -C "$raiz_build" rev-parse --short HEAD 2>/dev/null)"
+    echo "recibo: o build em dist-pacote/app é anterior ao commit HEAD ${sha_curto:-?}, e pode não ser o código testado." >&2
+    echo "recibo: rode $comando. Nada rodado, nada gravado." >&2
+    return 1
+  fi
+  echo "recibo: build em dist-pacote/app da versão $esperada, igual ao package.json e posterior ao HEAD"
+}
+
+# Resumo de testes passados na rodada (a linha "N passed" do list reporter). Sem ele, rc 0 não prova nada:
+# o Playwright sai com 0 quando nenhum teste roda (RECIBO-SEM-TESTE).
+tem_resumo_passed() {
+  grep -Eq '^ +[0-9]+ passed' -- "$1"
+}
+
+# rc efetivo de uma rodada: 0 só com o resumo de passed; senão, o rc que saiu (ou 1, se saiu 0 sem testes).
+rc_efetivo() {
+  local log="$1" rc="$2"
+  if [ "$rc" -eq 0 ] && ! tem_resumo_passed "$log"; then
+    echo "recibo: a rodada saiu com 0 sem linha de testes passados; tratada como falha" >&2
+    echo 1
+    return 0
+  fi
+  echo "$rc"
 }
 
 gravar() {
@@ -144,11 +178,13 @@ gravar() {
   log="$(mktemp)" || return 1
   (cd "$RAIZ" && npm run test:e2e:portao) 2>&1 | tee "$log"
   rc=${PIPESTATUS[0]}
+  rc="$(rc_efetivo "$log" "$rc")"
   decisao="$(decidir "$log" "$rc")"
   if [ "$decisao" = "resultado=repetir" ]; then
     echo "recibo: só o piramide3d falhou; repetindo esse spec uma vez (PIR-H7, instável)" >&2
     (cd "$RAIZ" && npm run test:e2e:portao -- tests/e2e-portao/piramide3d.spec.ts) 2>&1 | tee "$log.repeticao"
     rc=${PIPESTATUS[0]}
+    rc="$(rc_efetivo "$log.repeticao" "$rc")"
     decisao="$(decidir_repeticao "$rc")"
   fi
   rm -f -- "$log" "$log.repeticao"

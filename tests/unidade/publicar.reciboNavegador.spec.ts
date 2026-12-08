@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -284,19 +285,23 @@ describe('extração do resultado da decisão (gravar)', () => {
 describe('gravar confere o build antes da rodada (RECIBO-BUILD-VELHO)', () => {
   const MARCA = 'rodada-chamada';
 
-  function escreverPacote(versao: string): void {
+  /** Pacote falso: a rodada grava a marca e imprime o resumo que o Playwright imprime (ou não imprime). */
+  function escreverPacote(versao: string, rodada = `console.log('  1 passed (0.1s)')`): void {
     escrever(
       'package.json',
       JSON.stringify({
         name: 'teste',
         version: versao,
-        scripts: { 'test:e2e:portao': `node -e "require('fs').writeFileSync('${MARCA}', '')"` }
+        scripts: {
+          'test:e2e:portao': `node -e "require('fs').writeFileSync('${MARCA}', ''); ${rodada}"`
+        }
       })
     );
   }
 
-  function escreverBuild(versao: string): void {
+  function escreverBuild(versao: string): string {
     escrever('dist-pacote/app/versao.json', JSON.stringify({ versao, historico: [] }));
+    return join(repo, 'dist-pacote/app/versao.json');
   }
 
   function rodadaFoiChamada(): boolean {
@@ -310,6 +315,34 @@ describe('gravar confere o build antes da rodada (RECIBO-BUILD-VELHO)', () => {
     expect(r.status, r.saida).toBe(0);
     expect(rodadaFoiChamada()).toBe(true);
     expect(existsSync(join(pasta, 'navegador.recibo'))).toBe(true);
+  });
+
+  it('build mais antigo que o commit do HEAD (mesma versão, feito antes das mudanças): recusa sem rodar', () => {
+    escreverPacote('1.18.41.38');
+    const arquivo = escreverBuild('1.18.41.38');
+    utimesSync(arquivo, new Date('2001-01-01T00:00:00Z'), new Date('2001-01-01T00:00:00Z'));
+    const r = script('gravar');
+    expect(r.status).toBe(1);
+    expect(r.saida).toContain('npm run build');
+    expect(r.saida).toContain('commit');
+    expect(rodadaFoiChamada()).toBe(false);
+    expect(existsSync(join(pasta, 'navegador.recibo'))).toBe(false);
+  });
+
+  it('rodada sem nenhum resumo de passed (rc 0, zero testes): nada gravado, rc não zero', () => {
+    escreverPacote('1.18.41.38', '');
+    escreverBuild('1.18.41.38');
+    const r = script('gravar');
+    expect(r.status).toBe(1);
+    expect(existsSync(join(pasta, 'navegador.recibo'))).toBe(false);
+  });
+
+  it('rodada que sai com rc não zero, sem linha de falha reconhecível: rc não zero, nada gravado', () => {
+    escreverPacote('1.18.41.38', 'process.exit(1)');
+    escreverBuild('1.18.41.38');
+    const r = script('gravar');
+    expect(r.status).not.toBe(0);
+    expect(existsSync(join(pasta, 'navegador.recibo'))).toBe(false);
   });
 
   it('versão do build diferente da do package.json: recusa com as duas versões e o comando, sem rodar a suíte', () => {

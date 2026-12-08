@@ -24,7 +24,7 @@ if (!defined('D26_API')) {
  */
 
 return <<<'HTML'
-<p>Versão 1, de {DATA}.</p>
+<p>Versão 2, de {DATA}.</p>
 <h2>Em poucas palavras</h2>
 <ul>
 <li>O site guarda só o necessário para você entrar com segurança e para avisar as novidades.</li>

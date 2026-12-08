@@ -48,7 +48,7 @@ teste('privacidade: GET sem login responde 200, sem Set-Cookie, com o texto e o 
     verdadeiro($r->cabecalho('set-cookie') === null, 'a página não pode criar cookie');
     contem('<h1>Privacidade no Caderno de Direito</h1>', $r->corpo, 'título');
     contem('<h2>Em poucas palavras</h2>', $r->corpo, 'seção inicial do texto');
-    contem('Versão 1, de 2026-12-01.', $r->corpo, 'data vem da versão do app');
+    contem('Versão 2, de 2026-12-01.', $r->corpo, 'data vem da versão do app');
     contem('<meta name="robots" content="noindex, nofollow">', $r->corpo, 'noindex como as outras telas');
 });
 
@@ -72,7 +72,7 @@ teste('privacidade: sem a fonte do app, falha fechada: frase genérica, contato 
     naoContem('{NOME}', $r->corpo, 'o marcador do nome não pode sobrar na forma genérica');
     contem('Contato para qualquer pedido sobre os seus dados: fale com quem administra o site.', $r->corpo, 'contato genérico');
     verdadeiro(!str_contains($r->corpo, $nome), 'sem o arquivo, o nome não pode aparecer');
-    contem('Versão 1, de data a confirmar.', $r->corpo, 'data genérica sem o app');
+    contem('Versão 2, de data a confirmar.', $r->corpo, 'data genérica sem o app');
 });
 
 teste('privacidade: arquivo do titular malformado cai no genérico (não derruba a página)', function (): void {

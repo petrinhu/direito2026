@@ -688,6 +688,10 @@ function d26_correio_msg_novidades(array $dados): array
         . "Você recebe este aviso porque tem conta no Caderno de Direito. Para parar de receber estes avisos, abra o link abaixo e confirme. Não precisa entrar no site.\n"
         . $dados['linkSair'] . "\n\n"
         . "E-mail automático, não responda. Se você responder, a mensagem chega a quem administra o site e é tratada só para atender ao seu pedido.";
+    // EMN-RODAPE: fora do 1º envio, o link da privacidade vai no fim, como bloco próprio. No 1º envio ele já está na frase (d).
+    if (!$dados['primeiroEnvio'] && is_string($dados['linkAviso']) && $dados['linkAviso'] !== '') {
+        $paragrafos[] = "Como o site cuida dos seus dados:\n" . $dados['linkAviso'];
+    }
     return [
         'destinatario' => $dados['destinatario'],
         'assunto' => D26_CORREIO_ASSUNTO_NOVIDADES,

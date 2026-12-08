@@ -507,7 +507,7 @@ function d26_avisar_enviar_sob_trava(array $o, array $p, array $res, $trava): ar
                 'itens' => $p['corpo']['itens'],
                 'primeiroEnvio' => $p['ultimo'] === null,
                 'linkSair' => ($o['linkSair'])($alvo['uid'], $alvo['login']),
-                'linkAviso' => D26_ORIGEM . '/api/privacidade.php', // LIGAR-F8: a montadora só usa no 1º envio
+                'linkAviso' => D26_ORIGEM . '/api/privacidade.php', // LIGAR-F8 e EMN-RODAPE: a montadora usa em todo envio
             ]);
             ($o['enviar'])($msg);
         } catch (Throwable $e) {

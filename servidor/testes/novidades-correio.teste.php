@@ -153,6 +153,16 @@ teste('novidades-correio: primeiroEnvio com e sem: só o 1º envio abre com a fr
     igual(true, str_starts_with($sem, "Primeira novidade do site.\n\n"), 'sem o flag, o corpo abre com o 1º item');
 });
 
+teste('novidades-correio: (EMN-RODAPE) envio que não é o 1º leva o link da privacidade no corpo, uma vez; o 1º envio não duplica', function (): void {
+    novidadesFuncao();
+    $seguinte = novidadesCorpo(novidadesDados(false, NOVIDADES_LINK_AVISO));
+    contem(NOVIDADES_BLOCO_AVISO . NOVIDADES_LINK_AVISO, $seguinte, 'envio seguinte: bloco do aviso com o link da privacidade');
+    igual(1, substr_count($seguinte, NOVIDADES_LINK_AVISO), 'envio seguinte: o link aparece uma única vez');
+    $primeiro = novidadesCorpo(novidadesDados(true, NOVIDADES_LINK_AVISO));
+    igual(1, substr_count($primeiro, NOVIDADES_LINK_AVISO), '1º envio: o link aparece uma única vez, sem duplicar');
+    igual(1, substr_count($primeiro, NOVIDADES_BLOCO_AVISO), '1º envio: o bloco do aviso aparece uma única vez');
+});
+
 teste('novidades-correio: rodapé de descadastro presente em todo e-mail, com o link pessoal', function (): void {
     novidadesFuncao();
     foreach ([true, false] as $primeiro) {

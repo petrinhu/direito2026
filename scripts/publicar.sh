@@ -229,6 +229,15 @@ conferir_tag_local() {
   fi
 }
 
+# PUB-HIST-DATA: a versão nova precisa de entrada no histórico DO REPOSITÓRIO, com data real (AAAA-MM-DD),
+# antes do bump. Sem ela o separador do preci reprova (página de privacidade sem data, sem inventar), só
+# depois de clone, unlock e preci. A data é da entrada curada, nunca do relógio. Recusa antes de qualquer escrita.
+conferir_historico_da_versao() {
+  (cd "$CODIGO" && node --import tsx "$CODIGO/scripts/apoio/novidades-cli.ts" conferir-data \
+    "$RAIZ/src/dados/versoes/historico.json" "$VERSAO_NOVA" >/dev/null) ||
+    recusar "src/dados/versoes/historico.json não tem entrada com data para v$VERSAO_NOVA: commite a entrada (data real) antes de publicar; nada foi feito"
+}
+
 imprimir_plano() {
   local restrito=AUSENTE chave=AUSENTE
   if [ -f "$CONTEUDO_RESTRITO" ]; then
@@ -1437,6 +1446,7 @@ principal() {
   conferir_branch_e_arvore
   calcular_versoes
   conferir_tag_local
+  conferir_historico_da_versao
   # Novidades antes do --seco e antes de qualquer commit: recusa com falha visível, sem gravar nada.
   validar_novidades_publicacao
   if [ "$SECO" = 1 ]; then

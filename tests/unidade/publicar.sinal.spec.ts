@@ -149,6 +149,11 @@ function montarFixture(corpo: CorpoCaixa = CAIXA_DORMINDO): Fixture {
   escrever(join(raiz, 'src/conteudo/p1/cad/u1/dispositivos.ts'), 'export const d = [];\n');
   // AV-F5: a entrada de novidades é gravada aqui; a trava de termos lê uma lista sintética.
   escrever(join(raiz, 'docs/versoes/novidades.json'), '{"versoes": []}\n');
+  // PUB-HIST-DATA: a versão nova (1.5.0.0 + recurso = 1.6.0.0) precisa de entrada com data no histórico.
+  escrever(
+    join(raiz, 'src/dados/versoes/historico.json'),
+    '[{"versao": "1.6.0.0", "data": "2026-12-07", "didatico": ["x"], "tecnico": ["y"]}]\n'
+  );
   escrever(join(home, 'termos-sinteticos.txt'), 'termosintetico\n');
   escrever(
     join(raiz, 'scripts/preci.sh'),

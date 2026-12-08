@@ -127,6 +127,11 @@ function montarFixture(): Fixture {
   escrever(join(raiz, 'segredo/nota.txt'), 'conteúdo sintético cifrado\n');
   escrever(join(raiz, 'src/conteudo/p1/cad/u1/dispositivos.ts'), 'export const d = [];\n');
   escrever(join(raiz, 'docs/versoes/novidades.json'), NOVIDADES_ORIGINAL);
+  // PUB-HIST-DATA: a versão nova (1.5.0.0 + recurso = 1.6.0.0) precisa de entrada com data no histórico.
+  escrever(
+    join(raiz, 'src/dados/versoes/historico.json'),
+    '[{"versao": "1.6.0.0", "data": "2026-12-07", "didatico": ["x"], "tecnico": ["y"]}]\n'
+  );
   escrever(join(home, 'termos-sinteticos.txt'), 'termosintetico\n');
   escrever(
     join(raiz, 'scripts/preci.sh'),

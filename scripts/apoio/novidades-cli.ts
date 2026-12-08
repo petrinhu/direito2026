@@ -7,6 +7,9 @@
 //       acrescenta a entrada da versão no topo do arquivo (itens estruturados, nunca o texto final).
 //   node --import tsx scripts/apoio/novidades-cli.ts conferir-historico <versao.json> <versão>
 //       confere que historico[0].versao é a versão dada.
+//   node --import tsx scripts/apoio/novidades-cli.ts conferir-data <historico.json> <versão>
+//       confere que a versão tem entrada no histórico do repositório com data AAAA-MM-DD real (a mesma
+//       regra do separador do pacote, dataDaVersao). Imprime a data; sem entrada ou sem data, sai com 1.
 // Erro sai com código 1 e só o motivo em stderr.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { curriculoDoDisco } from './conteudoDoDisco';
@@ -16,10 +19,11 @@ import {
   validarNovidades,
   type TipoPublicacao
 } from './novidades';
+import { dataDaVersao } from './titularPacote';
 import { lerNovidades } from './versaoPublicada';
 
 const USO =
-  'uso: novidades-cli.ts validar <tipo> [bruto...] | gravar <novidades.json> <versão> [item...] | conferir-historico <versao.json> <versão>';
+  'uso: novidades-cli.ts validar <tipo> [bruto...] | gravar <novidades.json> <versão> [item...] | conferir-historico <versao.json> <versão> | conferir-data <historico.json> <versão>';
 const TIPOS: readonly TipoPublicacao[] = ['recurso', 'correcao', 'construcao'];
 const VERSAO = /^[0-9]+(\.[0-9]+)+$/;
 
@@ -68,6 +72,22 @@ async function gravar(arquivo: string, versao: string, itens: readonly string[])
   return versao;
 }
 
+function conferirData(arquivo: string, versao: string): string {
+  conferirVersao(versao);
+  const historico: unknown = JSON.parse(readFileSync(arquivo, 'utf8'));
+  if (!Array.isArray(historico)) throw new Error('historico.json não é uma lista');
+  const data = dataDaVersao(historico as { versao: string; data: string }[], versao);
+  const calendario = /^\d{4}-\d{2}-\d{2}$/.test(data) ? new Date(`${data}T00:00:00Z`) : null;
+  if (
+    calendario === null ||
+    Number.isNaN(calendario.getTime()) ||
+    calendario.toISOString().slice(0, 10) !== data
+  ) {
+    throw new Error(`versão ${versao} sem data AAAA-MM-DD válida no histórico (data: "${data}")`);
+  }
+  return `data da versão ${versao} confere: ${data}`;
+}
+
 function conferirHistorico(arquivo: string, versao: string): string {
   conferirVersao(versao);
   const objeto: unknown = JSON.parse(readFileSync(arquivo, 'utf8'));
@@ -99,6 +119,11 @@ async function executar(argumentos: readonly string[]): Promise<string> {
       const [arquivo, versao] = resto;
       if (arquivo === undefined || versao === undefined) throw new Error(USO);
       return conferirHistorico(arquivo, versao);
+    }
+    case 'conferir-data': {
+      const [arquivo, versao] = resto;
+      if (arquivo === undefined || versao === undefined) throw new Error(USO);
+      return conferirData(arquivo, versao);
     }
     default:
       throw new Error(USO);

@@ -84,8 +84,12 @@ async function confirmar(): Promise<void> {
 
 <style scoped>
 /* Bloco no fluxo do <main>, no início do conteúdo: rola com a página, sem position fixed nem sticky.
-   Mesmos tokens e pares de cor do AvisoArmazenamento (contraste AA já verificado). */
+   Mesmos tokens e pares de cor do AvisoArmazenamento (contraste AA já verificado).
+   z-index 51 acima da pilha inferior (50), que tem o quadro Hoje: enquanto a pergunta está na tela,
+   o quadro passa por baixo dela e nunca cobre o Confirmar (POS45-5). Some ao confirmar. */
 .aviso-novidades {
+  position: relative;
+  z-index: 51;
   display: flex;
   flex-direction: column;
   align-items: stretch;

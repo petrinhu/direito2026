@@ -2,16 +2,19 @@
  * Constantes do teste de ponta a ponta do portão (plano do CTO do login único, seção 7.4).
  * Tudo aqui é SINTÉTICO (L-28): logins, senhas, id de imagem e conteúdo são inventados.
  */
-
-/** Porta fixa do php -S de teste. Fora da 4173 (preview do estudo) e da 8731 (matador). */
-export const PORTA = 4741;
+import { RAIZ_DO_TESTE, resolverPorta } from './isolamento';
 
 /**
- * Porta fixa, só de loopback, do repasse ao SMTP falso (EM-F1). O php -S sobe uma vez e lê D26_SMTP_TESTE do
- * ambiente, e o SMTP falso (servidor/testes/apoio/smtpFalso.php) abre porta aleatória e atende uma conversa:
- * o repasse (smtpRepasse.ts) tem a porta fixa e sobe um falso novo por conexão. Fora de 4741, 4173 e 8731.
+ * Porta do php -S de teste, derivada da raiz (isolamento.ts): duas worktrees não disputam a mesma.
+ * E2E_PORTAO_PORTA sobrescreve. Fora da 4173 (estudo), 4273 (firefox), 4751 (e2e-ar) e 8731 (matador).
  */
-export const PORTA_SMTP = 4742;
+export const PORTA = resolverPorta(RAIZ_DO_TESTE, process.env.E2E_PORTAO_PORTA);
+
+/**
+ * Porta de loopback do repasse ao SMTP falso (EM-F1): a par da PORTA, então é a seguinte. O php -S sobe uma
+ * vez e lê D26_SMTP_TESTE do ambiente; o repasse (smtpRepasse.ts) escuta nela e sobe um falso novo por conexão.
+ */
+export const PORTA_SMTP = PORTA + 1;
 
 /** Origem do app: o domínio que o teste usa como "o site" (T8: cookie __Host- só em origem segura). */
 export const ORIGEM = `http://localhost:${PORTA}`;

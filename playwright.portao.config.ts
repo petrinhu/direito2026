@@ -1,5 +1,6 @@
 import process from 'node:process';
 import { defineConfig, devices } from '@playwright/test';
+import { PORTA } from './tests/e2e-portao/apoio/constantes';
 
 // Ponta a ponta do portão de acesso (plano do CTO do login único, seção 7.4). Diferente do
 // playwright.config.ts (estudo, vite preview com a SPA e a API mockada), aqui o php -S roda o
@@ -15,7 +16,8 @@ import { defineConfig, devices } from '@playwright/test';
 //  - "brave": /usr/bin/brave-browser (padrão), ou PLAYWRIGHT_BRAVE_PATH; só o executável.
 //
 // E2E_PORTAO_RAIZ aponta para outra árvore (a sabotagem usa uma cópia extraída do commit).
-const PORTA = 4741;
+// A porta vem da raiz (tests/e2e-portao/apoio/isolamento.ts): cada worktree tem a sua, e
+// E2E_PORTAO_PORTA sobrescreve.
 
 export default defineConfig({
   testDir: './tests/e2e-portao',

@@ -6,7 +6,7 @@ import { defineConfig, devices } from '@playwright/test';
 // mostra. Fica fora do test:e2e, do test:e2e:portao e do pré-CI: roda só por
 // `npm run test:e2e:firefox`. Um worker, sem retry: falha intermitente é bug, não se re-roda.
 //
-// Porta própria (4273), para não disputar com a suíte do estudo (4173) nem com o portão (4741).
+// Porta própria (4273), para não disputar com a suíte do estudo (4173) nem com o portão (porta da raiz, isolamento.ts).
 const PORTA = 4273;
 
 export default defineConfig({

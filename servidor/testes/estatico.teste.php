@@ -81,13 +81,16 @@ teste('I-3: public/.htaccess põe os cabeçalhos de segurança em <IfModule mod_
         'Header always set X-Robots-Tag "noindex, nofollow"',
         'Header always set X-Content-Type-Options "nosniff"',
         'Header always set X-Frame-Options "DENY"',
-        'Header always setifempty Referrer-Policy "same-origin"',
+        'Header always set Referrer-Policy "same-origin"',
         'Header always set Strict-Transport-Security "max-age=31536000"',
         'Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=(), interest-cohort=()"',
     ] as $linha) {
         contem($linha, $dentro, 'cabeçalho global');
     }
     naoContem('Header set X-Content-Type-Options ', $dentro, 'sem "Header set" simples: não valeria em resposta de erro');
+    contem('<FilesMatch "^novidades-parar\.php$">', $dentro, 'bloco do descadastro');
+    contem('Header always set Referrer-Policy "strict-origin"', $dentro, 'descadastro sai com strict-origin, por cima da linha global');
+    igual(0, preg_match('/^\s*Header\b.*setifempty/m', $t), 'sem a diretiva setifempty (o comentário pode citar o nome)');
     naoContem('includeSubDomains', $t, 'HSTS sem includeSubDomains');
     naoContem('preload', $t, 'HSTS sem preload');
     naoContem('Content-Security-Policy', $t, 'a CSP das páginas saiu do .htaccess: quem a põe é o portão PHP (1.2, A11)');

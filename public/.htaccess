@@ -22,6 +22,13 @@ RewriteRule ^ api/portao.php [L]
   Header always set X-Content-Type-Options "nosniff"
   Header always set X-Frame-Options "DENY"
   Header always set Referrer-Policy "same-origin"
+  # O PHP do descadastro (novidades-parar.php) manda strict-origin, mas esta linha global o sobrepunha e a tela
+  # saía com same-origin (1.18.41.45). O bloco abaixo põe strict-origin só nesse arquivo: o FilesMatch é avaliado
+  # depois da linha do diretório, e um set na mesma tabela substitui o valor, sem somar um segundo cabeçalho.
+  # Não usamos setifempty: o LiteSpeed da hospedagem não tem essa diretiva documentada.
+  <FilesMatch "^novidades-parar\.php$">
+    Header always set Referrer-Policy "strict-origin"
+  </FilesMatch>
   Header always set Strict-Transport-Security "max-age=31536000"
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=(), interest-cohort=()"
   # Erros de api/ que as duas regras acima devolvem (403 de api/nucleo e 404 do resto de api/) saem sem

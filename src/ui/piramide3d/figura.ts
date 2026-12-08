@@ -534,6 +534,8 @@ class FiguraTresD implements FiguraMontada {
         return;
       }
     }
+    // Sinal para os testes: conta os quadros inteiros do laço (o hover lê a geometria do último quadro).
+    this.dom.cenaEl.dataset.quadro = String(Number(this.dom.cenaEl.dataset.quadro ?? 0) + 1);
     // Canvas em voo é fixo na janela inteira: segue animando mesmo com a figura fora da tela.
     if (anim && (this.visivel || this.cena.canvasEmVoo())) {
       this.rafId = requestAnimationFrame((t2) => this.quadro(t2));

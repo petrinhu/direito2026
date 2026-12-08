@@ -548,7 +548,8 @@ test.describe('a 1280 px, com WebGL: a figura entra em 3D', () => {
         timeout: 15_000
       })
       .toContain('Regulamentos');
-    await page.waitForTimeout(1800);
+    // Espera o fim do voo (evento do componente, não tempo fixo): a captura vem depois de a fatia chegar.
+    await expect(tela).toHaveAttribute('data-voo', 'fim');
     await capturar(page, 'piramide-3d-voo-1280-kelsen');
     await page.keyboard.press('Escape');
     await expect(page.locator('#figura-piramide-kelsen .pir-leitor')).toHaveText('');
@@ -926,6 +927,7 @@ test.describe('a 1280 px, com WebGL: a figura entra em 3D', () => {
       hasText: 'Regulamentos'
     });
     await expect(botao).toBeVisible();
+    await esperarQuadroDepoisDaRolagem(page);
     const caixa = await botao.boundingBox();
     expect(caixa).not.toBeNull();
     await page.mouse.move(caixa!.x + caixa!.width / 2, caixa!.y + caixa!.height / 2);
@@ -985,6 +987,18 @@ async function instalarPosicaoReportada(page: Page): Promise<void> {
 }
 
 /** Espera por estado: a última posição entregue no evento scroll é a posição atual. */
+/**
+ * Espera o laço da figura desenhar um quadro inteiro depois da rolagem já entregue. O hover lê a
+ * geometria do último quadro; sem esta espera, o ponteiro cai sobre a posição antiga do rótulo.
+ */
+async function esperarQuadroDepoisDaRolagem(page: Page): Promise<void> {
+  const cena = page.locator('#figura-piramide-kelsen .pir-cena');
+  const inicio = Number(await cena.getAttribute('data-quadro'));
+  await expect
+    .poll(async () => Number(await cena.getAttribute('data-quadro')) - inicio)
+    .toBeGreaterThanOrEqual(1);
+}
+
 async function esperarRolagemEntregue(page: Page): Promise<void> {
   await expect
     .poll(() =>

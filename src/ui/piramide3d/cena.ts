@@ -909,9 +909,11 @@ function montarCena(
     else if (alvoEfeito > efeitoValor)
       efeitoValor = Math.min(alvoEfeito, efeitoValor + dt / DUR_EFEITO);
     else efeitoValor = Math.max(alvoEfeito, efeitoValor - dt / DUR_EFEITO);
-    let anim = atualizarTexturas(agora);
+    const texturaPendente = atualizarTexturas(agora);
+    let anim = texturaPendente;
     if (efeitoValor !== alvoEfeito) anim = true;
     let algumaVolta = false;
+    let chegou = false; // a fatia ativa terminou a transição neste quadro
     let eVeil = 0;
     let pVeil: number | null = null;
     for (const L of niveis.values()) {
@@ -926,6 +928,7 @@ function montarCena(
       const p = reduzido ? 1 : Math.min(1, Math.max(0, (agora - L.t0) / dur));
       if (p < 1) anim = true;
       if (ativo === null && p < 1) algumaVolta = true;
+      if (ehAtivo && ativo !== null && p >= 1) chegou = true;
       if (pVeil === null) pVeil = p;
       inicializar(L);
       const de = L.de as EstadoPeca;
@@ -959,6 +962,9 @@ function montarCena(
     // Próximo quadro: se o palco vai mudar de estado (a volta acabou), pede mais um quadro para o
     // canvas voltar ao tamanho da cena.
     atualizarEfeitoNorma(agora);
+    // Sinal do fim do voo, no DOM: 'fim' quando a fatia ativa chegou e a face já está na textura certa.
+    if (ativo === null) delete canvas.dataset.voo;
+    else canvas.dataset.voo = chegou && !texturaPendente ? 'fim' : 'em-curso';
     const proximoVoo = ativo !== null || algumaVolta;
     if (proximoVoo !== voo) anim = true;
     emVoo = proximoVoo;

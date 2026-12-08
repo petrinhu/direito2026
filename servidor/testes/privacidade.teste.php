@@ -170,7 +170,7 @@ teste('privacidade: [I-4] cita o registro de descadastros: o que guarda, sem e-m
 });
 
 teste('privacidade: [I-4] na exclusão, as anotações da conta saem e fica só a marca de conta excluída, que sai na limpeza depois de 7 dias', function (): void {
-    contem('Quando a conta é excluída, as anotações dela são apagadas, e fica só uma marca de conta excluída, com o código e a data. Essa marca serve para a conta excluída não voltar com uma cópia de segurança. Passados 7 dias, o mesmo prazo das cópias de segurança, ela sai na limpeza seguinte.</p>', pv_pagina_teste(), 'I-4: a exclusão apaga as anotações, e a marca sai na limpeza seguinte aos 7 dias (N-14 b)');
+    contem('Quando a conta é excluída, as anotações dela são apagadas, e fica só uma marca de conta excluída, com o código e a data. Essa marca serve para a conta excluída não voltar com uma cópia de segurança. Passados 7 dias, o mesmo prazo das cópias de quem administra, ela sai na limpeza seguinte.</p>', pv_pagina_teste(), 'I-4: a exclusão apaga as anotações, e a marca sai na limpeza seguinte aos 7 dias (N-14 b)');
 });
 
 teste('privacidade: [menor 1] as medidas de segurança aparecem sem os números dos limites', function (): void {
@@ -210,7 +210,7 @@ teste('privacidade: [log do admin, 06:40] a chave geral sai depois de 90 dias; n
 
 teste('privacidade: [menor 4] quem administra apaga as cópias de segurança à mão, em até 7 dias', function (): void {
     $corpo = pv_pagina_teste();
-    contem('A cópia fica no servidor da hospedagem e, cifrada, no computador de quem administra. Quem administra o site apaga cada cópia à mão, em até 7 dias. Por isso, o e-mail de uma conta excluída ainda pode existir numa cópia até esse prazo.</p>', $corpo, 'menor 4: descarte à mão, em até 7 dias');
+    contem('A cópia fica no servidor da hospedagem e, cifrada, no computador de quem administra. Quem administra o site apaga cada cópia à mão, em até 7 dias. Além dessas cópias, a hospedagem faz toda semana uma cópia automática do site e dos dados acima. Ela guarda cada cópia automática por cerca de 6 semanas e depois a apaga. Por isso, qualquer dado apagado do site, como o e-mail de uma conta excluída, ainda pode existir numa dessas cópias até ela ser apagada: em até 7 dias nas cópias de quem administra e em cerca de 6 semanas nas cópias automáticas da hospedagem.</p>', $corpo, 'menor 4: descarte à mão, em até 7 dias');
     naoContem('Cada cópia é descartada em 7 dias.', $corpo, 'menor 4: a frase sem o descarte à mão sai');
 });
 
@@ -227,7 +227,7 @@ teste('privacidade: [N-14 d] o registro dos envios segue o texto ratificado do r
 teste('privacidade: [N-14 b] 7 e 90 dias são piso: a marca e a chave geral saem na limpeza seguinte, que roda quando quem administra entra no site ou faz um envio', function (): void {
     $corpo = pv_pagina_teste();
     contem('que roda quando quem administra entra no site ou faz um envio.', $corpo, 'N-14 b: quando a limpeza roda');
-    contem('Passados 7 dias, o mesmo prazo das cópias de segurança, ela sai na limpeza seguinte.', $corpo, 'N-14 b: a marca de conta excluída sai na limpeza seguinte aos 7 dias');
+    contem('Passados 7 dias, o mesmo prazo das cópias de quem administra, ela sai na limpeza seguinte.', $corpo, 'N-14 b: a marca de conta excluída sai na limpeza seguinte aos 7 dias');
     contem('a anotação não tem conta afetada e, passados 90 dias, sai na limpeza seguinte.', $corpo, 'N-14 b: a chave geral do log do painel sai na limpeza seguinte aos 90 dias');
     naoContem('fica 7 dias', $corpo, 'N-14 b: a marca não tem prazo exato de 7 dias');
     naoContem('é apagada depois de 90 dias', $corpo, 'N-14 b: a chave geral não tem prazo exato de 90 dias');

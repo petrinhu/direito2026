@@ -15,7 +15,7 @@ import re
 import subprocess
 import sys
 
-TRABALHOS = ("modo", "protecao", "cve")
+TRABALHOS = ("modo", "protecao", "cve")  # the secret scan is in secrets.yml
 # In a pull request, only these call for the CVE check: the dependencies and the CI itself.
 DEPENDENCIAS = re.compile(r"\.github/.*|(.*/)?(package[^/]*\.json|\.npmrc)", re.DOTALL)
 TEXTO = re.compile(r".*\.md|docs/.*\.(txt|rst|png|jpe?g|gif|svg|webp|pdf)", re.DOTALL | re.IGNORECASE)
@@ -28,13 +28,27 @@ def mudados(base: str) -> list[str]:
     return os.fsdecode(saida).split("\0")[:-1]
 
 
+def rodadas(*filtro: str) -> list[dict]:
+    comando = ["gh", "run", "list", "--workflow", "ci.yml", "--json", "headSha,event,conclusion"]
+    return json.loads(subprocess.run([*comando, *filtro], capture_output=True, check=True, timeout=60).stdout)
+
+
 def quer_cve(evento: str, ref: str, base: str) -> bool:
     """In doubt, true: the vulnerability database changes without the code changing."""
-    if evento not in ("push", "pull_request") or ref.startswith("refs/tags/") or not base:
+    if ref.startswith("refs/tags/") or evento != "push" and (evento != "pull_request" or not base):
         return True
     try:
+        if evento == "push":
+            if any(r["conclusion"] != "success" for r in rodadas("--event", "schedule", "--limit", "1")):
+                return True  # a flaw published after the last green push
+            # Since the last green push: a text after a red one must not look green.
+            verdes = {r["headSha"] for r in rodadas("--status", "success", "--limit", "100")
+                      if r["event"] != "pull_request"}
+            linha = subprocess.run(["git", "rev-list", "--first-parent", "HEAD^"],
+                                   capture_output=True, check=True, timeout=60, text=True).stdout
+            base = next(filter(verdes.__contains__, linha.split()))
         nomes = mudados(base)
-    except (OSError, subprocess.SubprocessError):  # new branch, rewritten history
+    except Exception:  # no green push, unknown base, API down
         return True
     if evento == "push":
         return any(not TEXTO.fullmatch(nome) for nome in nomes)

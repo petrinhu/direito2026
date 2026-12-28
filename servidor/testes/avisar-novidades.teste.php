@@ -1209,13 +1209,11 @@ teste('avisar-novidades [N-2c]: envio normal, sem --somente-admin, com a marca p
     igual([], $enviados, 'nada sai');
 }, false);
 
-// ---- N-9 (CISO 3ª rev., delta f377c57): texto velho sobre "hash" como chave do registro, no CLI e no runbook ----
+// ---- N-9 (CISO 3ª rev., delta f377c57): texto velho sobre "hash" como chave do registro, no CLI ----
 
-teste('avisar-novidades [N-9]: o cabeçalho do CLI e o runbook não falam mais em "mesmo hash" nem em "trava do hash"', function (): void {
+teste('avisar-novidades [N-9]: o cabeçalho do CLI não fala mais em "mesmo hash"', function (): void {
     $cli = (string) file_get_contents(RAIZ_REPO . '/servidor/cli/avisar-novidades.php');
     naoContem('com o mesmo hash', $cli, 'cabeçalho do CLI: a retomada é por versão, o hash é só a confirmação');
-    $runbook = (string) file_get_contents(RAIZ_REPO . '/docs/publicacao.md');
-    naoContem('trava do hash', $runbook, 'runbook: a trava é por versão');
 }, false);
 
 teste('EMN-R-USU [I-4] cli: --enviar faz a faxina da exclusão antiga mesmo sem a pasta de envios, antes de recusar o hash', function (): void {

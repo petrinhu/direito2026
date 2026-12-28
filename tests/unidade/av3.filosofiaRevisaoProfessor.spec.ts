@@ -37,14 +37,7 @@ function textoDaPergunta(p: {
   return [p.enunciadoHtml, ...(p.alternativasHtml ?? []), p.explicacaoHtml ?? ''].join(' ');
 }
 
-describe('Filosofia u3 AV3: quiz de 104 perguntas (44 e 60)', () => {
-  it('104 perguntas, ids de 1 a 104 sem buraco, 44 de múltipla escolha e 60 de verdadeiro ou falso', () => {
-    expect(quiz).toHaveLength(104);
-    expect(quiz.map((p) => p.id)).toEqual(Array.from({ length: 104 }, (_, i) => i + 1));
-    expect(quiz.filter((p) => p.tipo === 'verdadeiro-ou-falso')).toHaveLength(60);
-    expect(quiz.filter((p) => p.tipo !== 'verdadeiro-ou-falso')).toHaveLength(44);
-  });
-
+describe('Filosofia u3 AV3: quiz', () => {
   it('o portão de contagem do quiz de Filosofia AV3 passa', () => {
     expect(quizConforme(quiz)).toBe(true);
   });

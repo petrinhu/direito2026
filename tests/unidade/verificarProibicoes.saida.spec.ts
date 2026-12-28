@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,16 +29,16 @@ function comparavel(texto: string): string {
     .toLowerCase();
 }
 
-function rodar(args: string[], entrada?: string) {
+function rodar(args: string[], entrada?: string | Buffer, ambiente: Record<string, string> = {}) {
   return spawnSync('bash', [SCRIPT, ...args], {
     encoding: 'utf-8',
     input: entrada,
-    env: { ...process.env, VERIFICAR_PROIBICOES_TERMOS: termos }
+    env: { ...process.env, VERIFICAR_PROIBICOES_TERMOS: termos, ...ambiente }
   });
 }
 
 /** Diretório temporário com os arquivos dados (caminho relativo ao diretório). */
-function criarDir(arquivos: Record<string, string>): string {
+function criarDir(arquivos: Record<string, string | Buffer>): string {
   const dir = join(tmp, 'alvo');
   for (const [caminho, conteudo] of Object.entries(arquivos)) {
     const abs = join(dir, caminho);
@@ -98,5 +98,72 @@ describe('verificar-proibicoes, saída sem o termo (PROIBICOES-SAIDA-SEM-TERMO)'
       `PROIBIÇÃO NO NOME DO ARQUIVO: ${join(dir, `nota-${FORMA_NO_ARQUIVO}.txt`)}`
     );
     expect(r.stderr).not.toMatch(/'[^']*' em /);
+  });
+});
+
+describe('verificar-proibicoes, single pass (CI-MINIMO)', () => {
+  it('starts one python process however many files and terms there are, and no grep per term', () => {
+    const bin = join(tmp, 'bin');
+    const log = join(tmp, 'processos.log');
+    mkdirSync(bin);
+    for (const programa of ['python3', 'grep']) {
+      const real = spawnSync('bash', ['-c', `command -v ${programa}`], { encoding: 'utf-8' });
+      writeFileSync(
+        join(bin, programa),
+        `#!/bin/sh\necho ${programa} >> '${log}'\nexec '${real.stdout.trim()}' "$@"\n`,
+        { mode: 0o755 }
+      );
+    }
+    writeFileSync(termos, `${TERMO}\noutroqzx\n`);
+    const dir = criarDir({ 'a.ts': 'a\n', 'b.ts': 'b\n', 'sub/c.ts': 'c\n' });
+    const r = rodar([dir], undefined, { PATH: `${bin}:${process.env.PATH}` });
+    expect(r.stdout).toContain('arquivos varridos: 3');
+    expect(readFileSync(log, 'utf-8')).toBe('python3\n');
+  });
+
+  it('finds the term on a line that also has a byte that is not UTF-8', () => {
+    const bruto = Buffer.concat([Buffer.from('um\n'), Buffer.from([0xe9]), Buffer.from(TERMO)]);
+    const dir = criarDir({ 'a.bin': bruto });
+    expect(rodar([dir]).stderr).toContain(`em ${join(dir, 'a.bin')}, linha 2`);
+    expect(rodar(['-'], bruto).status).toBe(1);
+  });
+
+  it('reports the first line among the terms, and fails', () => {
+    writeFileSync(termos, `${TERMO}\noutroqzx\n`);
+    const dir = criarDir({ 'a.ts': `um\nOUTROQZX\ntrês\n${FORMA_NO_ARQUIVO}\n` });
+    const r = rodar([dir]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain(`${join(dir, 'a.ts')}, linha 2`);
+  });
+
+  it('skips node_modules, .git and dist, and reads only the name of an image', () => {
+    const dir = criarDir({
+      'node_modules/a.ts': TERMO,
+      '.git/a.ts': TERMO,
+      'sub/dist/a.ts': TERMO,
+      'foto.png': TERMO,
+      'ok.ts': 'neutro\n'
+    });
+    const r = rodar([dir]);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('arquivos varridos: 1');
+  });
+
+  it.each([
+    ['folder without a readable file', () => criarDir({ 'foto.png': 'x' })],
+    ['missing target', () => join(tmp, 'nada')]
+  ])('fails closed: %s', (_nome, alvo) => {
+    expect(rodar([alvo()]).status).toBe(1);
+  });
+
+  it('fails closed in every mode when the term list is missing or empty', () => {
+    const dir = criarDir({ 'a.ts': 'neutro\n' });
+    writeFileSync(termos, '\n  \n');
+    for (const lista of [termos, join(tmp, 'nada.txt')]) {
+      for (const args of [[dir], ['-'], ['--amplo', RAIZ]]) {
+        const r = rodar(args, 'neutro\n', { VERIFICAR_PROIBICOES_TERMOS: lista });
+        expect(r.status, `${args[0]} ${lista}`).toBe(1);
+      }
+    }
   });
 });

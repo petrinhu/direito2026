@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { AJUSTE_MINIMO, ajustarFonteAoPalco } from '@/ui/area-restrita/ajusteDeFonte';
 
 /** Palco falso: o conteúdo tem `alturaBase` com fator 1 e cresce/encolhe com --s-aj. */
@@ -18,8 +18,11 @@ function montar(alturaBase: number, areaUtil = 750) {
   Object.defineProperty(conteudo, 'offsetHeight', { get: () => alturaBase * fator() });
   Object.defineProperty(conteudo, 'scrollWidth', { value: 1000 });
   corpo.style.padding = '80px 100px 70px';
+  document.body.append(slide); // outside the document the computed padding is empty
   return { slide, corpo };
 }
+
+afterEach(() => document.body.replaceChildren());
 
 describe('ajustarFonteAoPalco', () => {
   it('conteúdo que cabe não é reduzido', () => {

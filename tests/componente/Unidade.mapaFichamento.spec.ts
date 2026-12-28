@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, describe, expect, it } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import Unidade from '@/ui/paginas/Unidade.vue';
 import { CHAVE_CURRICULO, CHAVE_REPOSITORIO } from '@/app/chaves';
 import { RepositorioMemoria } from '@/app/persistencia/RepositorioMemoria';
@@ -8,6 +8,8 @@ import type { ChaveAba, Curriculo } from '@/core/curriculo/tipos';
 import type { ConteudoUnidade } from '@/core/unidade/tipos';
 import type { TextoIntegral } from '@/core/textoIntegral/tipos';
 import { DADOS_SINTETICOS } from '../unidade/apoio/dadosFichamento';
+
+enableAutoUnmount(afterEach);
 
 const conteudo: ConteudoUnidade = {
   meta: { rotulo: 'Unidade 1', estado: 'publicado', titulo: 't', subtitulo: 's', descricao: 'd' },
@@ -58,6 +60,7 @@ const curriculoComAbasNovas: Curriculo = [
 async function montar(aba: ChaveAba) {
   const wrapper = mount(Unidade, {
     props: { periodo: 'p1', cadeira: 'cadeira', unidade: 'u1', aba },
+    attachTo: document.body, // outside the document there is no computed style to see
     global: {
       provide: {
         [CHAVE_CURRICULO as unknown as symbol]: curriculoComAbasNovas,
@@ -138,6 +141,7 @@ const curriculoComTexto: Curriculo = [
 async function montarComTexto(aba: ChaveAba) {
   const wrapper = mount(Unidade, {
     props: { periodo: 'p1', cadeira: 'cadeira', unidade: 'u1', aba },
+    attachTo: document.body, // outside the document there is no computed style to see
     global: {
       provide: {
         [CHAVE_CURRICULO as unknown as symbol]: curriculoComTexto,

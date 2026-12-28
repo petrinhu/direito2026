@@ -37,7 +37,8 @@ const LISTA: readonly Mnemonico[] = [
 let wrapper: VueWrapper | undefined;
 function montar() {
   wrapper = mount(MnemonicosVisor, {
-    props: { mnemonicos: LISTA, baseUnidade: '/p/p1/c/u1' }
+    props: { mnemonicos: LISTA, baseUnidade: '/p/p1/c/u1' },
+    attachTo: document.body // outside the document there is no computed style to see
   });
   return wrapper;
 }

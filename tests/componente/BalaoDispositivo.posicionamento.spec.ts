@@ -9,10 +9,9 @@ import type { IndiceDispositivos } from '@/core/dispositivos/tipos';
  * fixo, não no ponto onde está o mouse [...] Faça o balao aparecer no
  * local atual do cursor do mouse."
  *
- * jsdom não implementa `CSS.supports`, então o caminho de anchor
- * positioning nativo nunca é escolhido nestes testes (a própria feature
- * detection do componente já cai no contorno de @floating-ui/dom) -
- * exatamente o ramo que precisa ser exercitado aqui.
+ * `CSS.supports` answers false here, so the component never picks native
+ * anchor positioning and falls back to @floating-ui/dom: the branch that
+ * has to be exercised.
  */
 
 const computePositionMock = vi.fn().mockResolvedValue({ x: 10, y: 20 });
@@ -57,6 +56,7 @@ describe('BalaoDispositivo: posicionamento segue o ponteiro do mouse', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.stubGlobal('CSS', { supports: () => false });
     vi.stubGlobal(
       'matchMedia',
       vi.fn().mockReturnValue({

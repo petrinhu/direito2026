@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import SlidesVisor from '@/ui/area-restrita/SlidesVisor.vue';
 import { validarConteudoRestrito } from '@/core/restrito/validar';
 import { conteudoRestritoFalso } from '../../unidade/apoio/conteudoRestritoFalso';
@@ -17,6 +18,16 @@ function montar(reduzir = false) {
   });
   return w;
 }
+/** A real PointerEvent: `trigger` assigns clientX after creating the event, and it is read-only. */
+async function apontar(
+  alvo: EventTarget,
+  tipo: string,
+  dados: { pointerType: string; clientX?: number }
+): Promise<void> {
+  alvo.dispatchEvent(new PointerEvent(tipo, { bubbles: true, ...dados }));
+  await nextTick();
+}
+
 afterEach(() => {
   w?.unmount();
   document.body.innerHTML = '';
@@ -147,8 +158,8 @@ describe('SlidesVisor', () => {
     montar();
     const palco = w!.get('.ar-slides__palco');
     const arrastar = async (tipo: string, de: number, ate: number) => {
-      await palco.trigger('pointerdown', { pointerType: tipo, clientX: de });
-      await palco.trigger('pointerup', { pointerType: tipo, clientX: ate });
+      await apontar(palco.element, 'pointerdown', { pointerType: tipo, clientX: de });
+      await apontar(palco.element, 'pointerup', { pointerType: tipo, clientX: ate });
     };
     await arrastar('touch', 300, 100);
     expect(slideAtual().attributes('aria-label')).toBe('Slide 2 de 10');
@@ -162,9 +173,9 @@ describe('SlidesVisor', () => {
   it('toque cancelado não deixa um arrastar pela metade para o próximo gesto', async () => {
     montar();
     const palco = w!.get('.ar-slides__palco');
-    await palco.trigger('pointerdown', { pointerType: 'touch', clientX: 300 });
-    await palco.trigger('pointercancel', { pointerType: 'touch' });
-    await palco.trigger('pointerup', { pointerType: 'touch', clientX: 100 });
+    await apontar(palco.element, 'pointerdown', { pointerType: 'touch', clientX: 300 });
+    await apontar(palco.element, 'pointercancel', { pointerType: 'touch' });
+    await apontar(palco.element, 'pointerup', { pointerType: 'touch', clientX: 100 });
     expect(slideAtual().attributes('aria-label')).toBe('Slide 1 de 10');
   });
 

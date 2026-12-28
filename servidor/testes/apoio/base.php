@@ -403,7 +403,19 @@ final class Ambiente
         return $c;
     }
 
+    /** Another process may take the free port before php -S does (parallel run): then, another port. */
     private function iniciar(bool $semRoteador): void
+    {
+        for ($i = 0; $i < 5; $i++) {
+            if ($this->subiu($semRoteador)) {
+                return;
+            }
+        }
+        falhar('php -S não respondeu: ' . (string) @file_get_contents($this->raiz . '/servidor.log'));
+    }
+
+    /** One attempt, on a new port. True only when this server, and not another one on the same port, says it started. */
+    private function subiu(bool $semRoteador): bool
     {
         $sock = stream_socket_server('tcp://127.0.0.1:0', $codigo, $msg);
         if ($sock === false) {
@@ -440,15 +452,16 @@ final class Ambiente
         if ($this->processo === null) {
             falhar('não consegui iniciar php -S');
         }
-        for ($i = 0; $i < 100; $i++) {
-            $f = @fsockopen('127.0.0.1', $this->porta, $en, $es, 0.2);
-            if ($f !== false) {
-                fclose($f);
-                return;
+        for ($i = 0; $i < 250 && proc_get_status($this->processo)['running']; $i++) {
+            if (str_contains((string) @file_get_contents($saida), "Development Server ($this->base) started")) {
+                return true;
             }
-            usleep(50000);
+            usleep(20000);
         }
-        falhar('php -S não respondeu: ' . (string) @file_get_contents($saida));
+        proc_terminate($this->processo);
+        proc_close($this->processo);
+        $this->processo = null;
+        return false;
     }
 
     public function parar(): void

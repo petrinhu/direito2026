@@ -22,7 +22,7 @@ Fatia é um pedaço de trabalho com escopo fechado, que termina num commit.
 
 ### Critério de pronto antes da fatia (L-43)
 
-Escreva o critério de pronto antes de a fatia começar. Use como padrão: funciona, os portões passam e não há risco de segurança ou privacidade. Os portões são as verificações automáticas do projeto, como o portão de testes (`npm run test:e2e:portao`) e o pré-CI (`npm run preci`), que roda na máquina a sequência de verificações de um CI. Este repositório não tem CI: os portões ficam no lugar dele.
+Escreva o critério de pronto antes de a fatia começar. Use como padrão: funciona, os portões passam e não há risco de segurança ou privacidade. Os portões são as verificações automáticas do projeto, como o portão de testes (`npm run test:e2e:portao`) e o pré-CI (`npm run preci`), que roda na máquina a sequência de verificações de um CI. The cloud CI (`.github/workflows/ci.yml`) covers only what runs without the git-crypt key: secrets in the whole history, proof that every file of an encrypted path is encrypted, and known vulnerabilities in the dependencies. It runs no test, so the gate is still the pre-CI.
 
 Na revisão, aponte só o que quebra esse critério. Não liste o resto nem o transforme em item do `TODO.md` ou da INBOX. A regra geral é a L-43.
 
@@ -130,6 +130,9 @@ Crie a release, isto é, a versão nova com número próprio, só dentro do `pub
     - lint e formatação, só nos arquivos tocados.
   - Rode a suíte inteira quando mudar algo em `scripts/`, num arquivo de configuração ou no `package.json`, quando não houver último verde válido para comparar, ou com `PRECI_COMPLETO=1`.
 - Registro de decisão (L-68): em 26/11 o líder decidiu, por AskUserQuestion, trocar a base do pré-CI seletivo da última tag `v*` pelo último pré-CI verde, anotado fora do git (`scripts/apoio/preciBaseVerde.sh`). Sem o arquivo, ou com SHA que não existe ou não é ancestral do HEAD, a rodada sai completa. O pré-CI para no primeiro passo reprovado (`passo()` em `scripts/preci.sh`), e não grava verde quando a árvore estava suja.
+- Decision record (L-68): the cloud CI runs only what needs no key. This repository is public, and so is the CI log: no step prints file content, and the cloud never gets the git-crypt key, the list of forbidden terms or any private data. Do not use the "skip ci" mark in a commit message: it also skips the secret scan.
+  - Data: 28/12/2026, por AskUserQuestion.
+  - Verbatim: "Só o que roda sem a chave (Recomendado)"
 - Decision record (L-68): the security and privacy tests of the server run on every change that is not text only (T15 of the test manual), and the rest of the PHP suite only when the server changes. It replaces the rule of 21/11 ("a suíte PHP, só se mudou o servidor") where they differ. The files left out of the group are in `FORA_DA_SEGURANCA`, in `servidor/testes/rodar.php`: a new file is in the group by default, and in doubt it stays in.
   - Data: 28/12/2026, por AskUserQuestion.
   - Verbatim: "quero o padrao de nossa higienizacao"

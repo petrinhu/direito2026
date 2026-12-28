@@ -16,6 +16,9 @@
  * `falharam` = itens reprovados. Três processos no total (ls-tree, check-attr,
  * cat-file --batch), nenhum por arquivo (L-11 item 6).
  *
+ * `--sem-chave`: the cloud CI, where the tree is locked and has to stay so. Skips proof 3 and keeps the
+ * others, which read only what was committed. It runs with plain node, nothing installed.
+ *
  * Variável: REPO_RAIZ (padrão: a raiz deste repositório), para provar o vermelho
  * numa cópia descartável.
  */
@@ -28,6 +31,7 @@ const AQUI = dirname(fileURLToPath(import.meta.url));
 const RAIZ = resolve(process.env.REPO_RAIZ ?? join(AQUI, '..'));
 /** "\0GITCRYPT\0": os 10 primeiros bytes de todo arquivo cifrado pelo git-crypt. */
 const MAGIA = Buffer.from([0x00, 0x47, 0x49, 0x54, 0x43, 0x52, 0x59, 0x50, 0x54, 0x00]);
+const SEM_CHAVE = process.argv.includes('--sem-chave');
 const FILTRO = 'git-crypt';
 const NOMES_PROIBIDOS = new Set(['juri.json', 'ids.tsv', 'acervo.json']);
 const PASTA_PROIBIDA = 'originais';
@@ -126,7 +130,7 @@ function principal(): number {
     if (!conteudo || !comMagia(conteudo)) falhas.push(`EM CLARO no HEAD: ${caminho}`);
   }
   // Destravado é o estado esperado: magia na working tree = árvore trancada = reprova.
-  for (const caminho of cifrados) {
+  for (const caminho of SEM_CHAVE ? [] : cifrados) {
     if (comMagiaNaArvore(caminho)) falhas.push(`TRANCADO na working tree: ${caminho}`);
   }
   for (const { caminho } of arvore) {

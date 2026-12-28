@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 /**
- * servidor/testes/rodar.php with 4 processes (CI-MINIMO). The real runner runs over a small
+ * servidor/testes/rodar.php with parallel processes (CI-MINIMO). The real runner runs over a small
  * suite made up in a temporary folder: no server, no real test.
  */
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -37,7 +37,7 @@ afterEach(() => {
   rmSync(tmp, { recursive: true, force: true });
 });
 
-describe('rodar.php, 4 processes (CI-MINIMO)', () => {
+describe('rodar.php, parallel processes (CI-MINIMO)', () => {
   it('runs two batches at the same time, and the ones that measure time alone at the end', () => {
     // Each of a and b waits for the other's mark: only a parallel run passes. The serial files note
     // who is running, and must find nobody.

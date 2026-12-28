@@ -12,7 +12,7 @@ declare(strict_types=1);
  * pula os mesmos testes sozinho quando falta ao ambiente o exec ou a escuta
  * (função desabilitada): saem como "pulado por ambiente", nunca como falha.
  *
- * Parallel run (CI-MINIMO): with no filter, the test files are split into batches that run in 4
+ * Parallel run (CI-MINIMO): with no filter, the test files are split into batches that run in 6
  * processes, and the files of EM_SERIE run alone at the end, one by one. With a filter, or without
  * exec or proc_open, everything runs in this process, as with --processos=1. --arquivos=a,b is what
  * the parent passes to each child. The parent registers every test too, so a child that dies or
@@ -152,7 +152,7 @@ $semServidor = in_array('--sem-servidor', $argumentos, true);
 $semLaco = in_array('--sem-laco', $argumentos, true) || !ambienteTemLaco();
 $filtro = '';
 $soArquivos = null;
-$processos = 4;
+$processos = 6;
 foreach ($argumentos as $a) {
     if (str_starts_with($a, '--arquivos=')) {
         $soArquivos = explode(',', substr($a, strlen('--arquivos=')));

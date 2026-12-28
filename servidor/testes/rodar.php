@@ -4,6 +4,7 @@ declare(strict_types=1);
 /**
  * Runner de testes em PHP CLI puro (sem phpunit, nada a instalar).
  * Uso: php servidor/testes/rodar.php [filtro-no-nome] [--sem-servidor] [--sem-laco] [--processos=N]
+ *      [--grupo=seguranca]
  * Descobre servidor/testes/*.teste.php. Sai com 1 se algum teste falhar ou
  * se nenhum for executado (piso de varredura não-vazia, L-36).
  *
@@ -17,6 +18,8 @@ declare(strict_types=1);
  * exec or proc_open, everything runs in this process, as with --processos=1. --arquivos=a,b is what
  * the parent passes to each child. The parent registers every test too, so a child that dies or
  * skips one is a failure.
+ *
+ * --grupo=seguranca runs the security and privacy tests: every file but the ones in FORA_DA_SEGURANCA.
  */
 
 require __DIR__ . '/apoio/base.php';
@@ -53,6 +56,14 @@ const LENTOS = [
 
 /** The other files share a process in batches of this size: each start costs a load of the suite and new Argon2id hashes. */
 const POR_LOTE = 6;
+
+/** Files with no test of login, session, permission, secret or personal data. In doubt, a file stays out of this list. */
+const FORA_DA_SEGURANCA = [
+    'correio-prazo.teste.php', // time limits of the mail client
+    'presenca-aviso.teste.php', // one log line a day for the same failure
+    'presenca-estrutura.teste.php', // which file each function lives in
+    'temporarios.teste.php', // temporary folders of the tests themselves
+];
 
 /** @param list<array<string, mixed>> $testes @return array{int, int, int} executados, falharam, pulados */
 function executarTestes(array $testes, bool $semLaco): array
@@ -152,12 +163,18 @@ $semServidor = in_array('--sem-servidor', $argumentos, true);
 $semLaco = in_array('--sem-laco', $argumentos, true) || !ambienteTemLaco();
 $filtro = '';
 $soArquivos = null;
+$foraDoGrupo = [];
 $processos = 6;
 foreach ($argumentos as $a) {
     if (str_starts_with($a, '--arquivos=')) {
         $soArquivos = explode(',', substr($a, strlen('--arquivos=')));
     } elseif (str_starts_with($a, '--processos=')) {
         $processos = max(1, (int) substr($a, strlen('--processos=')));
+    } elseif ($a === '--grupo=seguranca') {
+        $foraDoGrupo = FORA_DA_SEGURANCA;
+    } elseif (str_starts_with($a, '--grupo=')) {
+        fwrite(STDERR, "rodar: grupo desconhecido\n");
+        exit(1);
     } elseif (!str_starts_with($a, '--')) {
         $filtro = $a;
     }
@@ -177,6 +194,7 @@ foreach ($arquivos as $arquivo) {
     foreach (array_slice(Registro::$testes, $antes) as $t) {
         if (
             ($soArquivos === null || in_array($nome, $soArquivos, true))
+            && !in_array($nome, $foraDoGrupo, true)
             && ($filtro === '' || str_contains($t['nome'], $filtro))
             && !($semServidor && $t['servidor'])
         ) {

@@ -124,11 +124,15 @@ Crie a release, isto é, a versão nova com número próprio, só dentro do `pub
   - Rode sempre a cifra, a partição, o travessão, o build com o portão de pacote publicável, as varreduras de vazamento do restrito e da Júri e a conferência depois do envio.
   - Rode conforme o que mudou:
     - os testes ligados aos arquivos mudados;
-    - a suíte PHP, só se mudou o servidor;
+    - the whole PHP suite, only if the server changed;
+    - the security and privacy tests of the server (`php servidor/testes/rodar.php --grupo=seguranca`), on every other change that is not text only, content included;
     - as checagens de conteúdo, só se mudou o conteúdo;
     - lint e formatação, só nos arquivos tocados.
   - Rode a suíte inteira quando mudar algo em `scripts/`, num arquivo de configuração ou no `package.json`, quando não houver último verde válido para comparar, ou com `PRECI_COMPLETO=1`.
 - Registro de decisão (L-68): em 26/11 o líder decidiu, por AskUserQuestion, trocar a base do pré-CI seletivo da última tag `v*` pelo último pré-CI verde, anotado fora do git (`scripts/apoio/preciBaseVerde.sh`). Sem o arquivo, ou com SHA que não existe ou não é ancestral do HEAD, a rodada sai completa. O pré-CI para no primeiro passo reprovado (`passo()` em `scripts/preci.sh`), e não grava verde quando a árvore estava suja.
+- Decision record (L-68): the security and privacy tests of the server run on every change that is not text only (T15 of the test manual), and the rest of the PHP suite only when the server changes. It replaces the rule of 21/11 ("a suíte PHP, só se mudou o servidor") where they differ. The files left out of the group are in `FORA_DA_SEGURANCA`, in `servidor/testes/rodar.php`: a new file is in the group by default, and in doubt it stays in.
+  - Data: 28/12/2026, por AskUserQuestion.
+  - Verbatim: "quero o padrao de nossa higienizacao"
 - Não deixe uma verificação custar mais que a mudança que ela confere. Quando custar, meça o tempo de cada passo e corte o desperdício, sem tirar nenhum portão de segurança ou de privacidade por causa do tempo.
 
 ### O recibo do navegador

@@ -403,6 +403,25 @@ describe('portão de pacote real (sempre roda, mesmo sem a suíte PHP)', () => {
     }
   });
 
+  it.each([
+    ['content', ['src/conteudo/p1/intr-direito/u1/resumo.ts']],
+    ['screen style', ['src/ui/tema/tokens.css']],
+    ['data inside docs/', ['docs/versoes/novidades.json']],
+    ['text and code together', ['README.md', 'src/app/main.ts']]
+  ])('%s: the security group of the server runs, not the whole suite (T15)', (_caso, arquivos) => {
+    const p = planejar(arquivos, { base: 'v1.18.28.0', existe: existeTudo });
+    expect(p.passos.php.roda).toBe(false);
+    expect(p.phpSeguranca.roda).toBe(true);
+  });
+
+  it('only text, or nothing: the security group is skipped, and the real package gate still runs', () => {
+    for (const arquivos of [[], ['TODO.md', 'docs/publicacao.md', 'docs/img/x.png']]) {
+      const p = planejar(arquivos, { base: 'v1.18.28.0', existe: existeTudo });
+      expect(p.phpSeguranca.roda).toBe(false);
+      expect(p.pacoteReal.roda).toBe(true);
+    }
+  });
+
   it('todo teste(...) de portao-pacote.teste.php tem o filtro, senão o rodar.php o deixa de fora', () => {
     const fonte = readFileSync(join(RAIZ, 'servidor/testes/portao-pacote.teste.php'), 'utf8');
     const nomes = [...fonte.matchAll(/^teste\('([^']*)'/gm)].map((m) => m[1] ?? '');
@@ -430,16 +449,16 @@ describe('portão de pacote real (sempre roda, mesmo sem a suíte PHP)', () => {
       { cwd: RAIZ, encoding: 'utf8' }
     );
     expect(saida).toContain('PRECI_PHP_RODA=0');
+    expect(saida).toContain('PRECI_PHP_SEGURANCA_RODA=1');
     expect(saida).toContain('PRECI_PACOTE_REAL_RODA=1');
     expect(saida).toContain(`PRECI_PACOTE_REAL_FILTRO='${PACOTE_REAL_FILTRO}'`);
     // tsx sobe em processo novo: sob carga passa do teto padrão de 5 s do vitest.
   }, 30_000);
 
-  it('o preci.sh roda o grupo pacote real, com o filtro vindo do plano, fora do if da suíte', () => {
+  it('preci.sh, without the whole suite: the security group, or else the real package gate', () => {
     const preci = readFileSync(join(RAIZ, 'scripts/preci.sh'), 'utf8');
-    expect(preci).toContain('"$PRECI_PACOTE_REAL_FILTRO"');
     expect(preci).toMatch(
-      /pular "suíte PHP[^\n]*\n\s*if \[ "\$PRECI_PACOTE_REAL_RODA" = 1 \]; then\n\s*passo "portão de pacote real/
+      /pular "suíte PHP[^\n]*\n\s*if \[ "\$PRECI_PHP_SEGURANCA_RODA" = 1 \]; then\n\s*passo [^\n]* php servidor\/testes\/rodar\.php --grupo=seguranca\n\s*elif \[ "\$PRECI_PACOTE_REAL_RODA" = 1 \]; then\n\s*passo "portão de pacote real[^\n]*"\$PRECI_PACOTE_REAL_FILTRO"/
     );
   });
 });

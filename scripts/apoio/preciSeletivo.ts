@@ -8,6 +8,9 @@
  * mudança em arquivo que afeta o preci inteiro (scripts/, configs da raiz, package*.json,
  * tests/apoio), nenhum passo é pulado.
  *
+ * Os testes de segurança e privacidade do servidor (phpSeguranca) rodam em toda mudança que não seja
+ * só texto, mesmo sem mudança no servidor.
+ *
  * O portão de pacote real (portao-pacote.teste.php) não depende da mudança: é o campo pacoteReal
  * do plano, sempre verdadeiro. Sem ele, uma publicação só de conteúdo chegaria ao ar sem checar o
  * tipo e a CSP do pacote que acabou de ser gerado.
@@ -38,6 +41,11 @@ export interface Plano {
    * suíte PHP inteira já roda (php.roda), ela inclui este grupo e o preci não o repete.
    */
   pacoteReal: Decisao;
+  /**
+   * Security and privacy tests of the server (rodar.php --grupo=seguranca), when the whole PHP
+   * suite does not run: on every change that is not text only (T15 of the test manual).
+   */
+  phpSeguranca: Decisao;
 }
 
 /** Filtro do rodar.php (nome contém este texto). Todo teste(...) de portao-pacote tem o texto. */
@@ -242,6 +250,10 @@ const casaComMudanca = (citado: string, arquivos: readonly string[]): boolean =>
 const ehServidor = (p: string): boolean =>
   p.startsWith('servidor/') || p.startsWith('public/api/') || p === 'public/.htaccess';
 
+/** Markdown, or a text or image in docs/. Data in docs/ (.json) is not text: the package carries it. */
+const ehTexto = (p: string): boolean =>
+  /\.md$/i.test(p) || /^docs\/.*\.(txt|png|jpe?g|gif|svg|webp|pdf)$/i.test(p);
+
 const ehSrcOuTests = (p: string): boolean => p.startsWith('src/') || p.startsWith('tests/');
 
 const completo = (motivo: string): Plano => {
@@ -258,6 +270,7 @@ const completo = (motivo: string): Plano => {
       conteudo: todos,
       php: todos
     },
+    phpSeguranca: todos,
     pacoteReal: PACOTE_REAL_SEMPRE
   };
 };
@@ -317,6 +330,9 @@ export function planejar(arquivos: readonly string[], opcoes: OpcoesPlano): Plan
         ? { roda: true, alvo: 'todos', motivo: '' }
         : pulado('pulado: nada em servidor/, public/api/ ou public/.htaccess mudou')
     },
+    phpSeguranca: arquivos.every(ehTexto)
+      ? pulado('pulado: só texto mudou')
+      : { roda: true, alvo: 'todos', motivo: '' },
     pacoteReal: PACOTE_REAL_SEMPRE
   };
 }
@@ -389,6 +405,7 @@ function cli(argv: string[]): number {
     linhas.push(`PRECI_${n}_ALVO=${cit(alvo)}`);
     linhas.push(`PRECI_${n}_MOTIVO=${cit(decisao.motivo)}`);
   }
+  linhas.push(`PRECI_PHP_SEGURANCA_RODA=${plano.phpSeguranca.roda ? 1 : 0}`);
   linhas.push(`PRECI_PACOTE_REAL_RODA=${plano.pacoteReal.roda ? 1 : 0}`);
   linhas.push(`PRECI_PACOTE_REAL_FILTRO=${cit(PACOTE_REAL_FILTRO)}`);
   console.log(linhas.join('\n'));

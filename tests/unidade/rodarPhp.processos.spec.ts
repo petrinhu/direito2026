@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -104,4 +112,22 @@ describe('rodar.php, parallel processes (CI-MINIMO)', () => {
       expect(rodar('nenhum').status).toBe(1);
     }
   );
+
+  it('--grupo=seguranca leaves out only the files of FORA_DA_SEGURANCA, and a new file is in', () => {
+    arquivo('temporarios', `teste('de fora', fn () => 1, false);`);
+    arquivo('arquivo-novo', `teste('de dentro', fn () => 1, false);`);
+    const r = rodar('--grupo=seguranca');
+    expect(r.status, r.saida).toBe(0);
+    expect(r.oks).toEqual(['  ok  de dentro']);
+    expect(rodar('--grupo=outro').status).toBe(1);
+  });
+
+  it('FORA_DA_SEGURANCA names only files that exist, and never the real package gate', () => {
+    const fonte = readFileSync(join(RAIZ, 'servidor/testes/rodar.php'), 'utf-8');
+    const lista = /const FORA_DA_SEGURANCA = \[([\s\S]*?)\n\];/.exec(fonte)?.[1] ?? '';
+    const fora = [...lista.matchAll(/^ {4}'([^']+)'/gm)].map((m) => m[1] ?? '');
+    expect(fora.length).toBeGreaterThan(0);
+    for (const f of fora) expect(existsSync(join(RAIZ, 'servidor/testes', f)), f).toBe(true);
+    expect(fora).not.toContain('portao-pacote.teste.php');
+  });
 });

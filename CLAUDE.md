@@ -22,7 +22,7 @@ Fatia é um pedaço de trabalho com escopo fechado, que termina num commit.
 
 ### Critério de pronto antes da fatia (L-43)
 
-Escreva o critério de pronto antes de a fatia começar. Use como padrão: funciona, os portões passam e não há risco de segurança ou privacidade. Os portões são as verificações automáticas do projeto, como o portão de testes (`npm run test:e2e:portao`) e o pré-CI (`npm run preci`), que roda na máquina a sequência de verificações de um CI. Este repositório não tem CI: os portões ficam no lugar dele.
+Escreva o critério de pronto antes de a fatia começar. Use como padrão: funciona, os portões passam e não há risco de segurança ou privacidade. Os portões são as verificações automáticas do projeto, como o portão de testes (`npm run test:e2e:portao`) e o pré-CI (`npm run preci`), que roda na máquina a sequência de verificações de um CI. The cloud CI (`.github/workflows/ci.yml`) covers only what runs without the git-crypt key: secrets in the whole history, proof that every file of an encrypted path is encrypted, and known vulnerabilities in the dependencies. It runs no test, so the gate is still the pre-CI.
 
 Na revisão, aponte só o que quebra esse critério. Não liste o resto nem o transforme em item do `TODO.md` ou da INBOX. A regra geral é a L-43.
 
@@ -124,18 +124,29 @@ Crie a release, isto é, a versão nova com número próprio, só dentro do `pub
   - Rode sempre a cifra, a partição, o travessão, o build com o portão de pacote publicável, as varreduras de vazamento do restrito e da Júri e a conferência depois do envio.
   - Rode conforme o que mudou:
     - os testes ligados aos arquivos mudados;
-    - a suíte PHP, só se mudou o servidor;
+    - the whole PHP suite, only if the server changed;
+    - the security and privacy tests of the server (`php servidor/testes/rodar.php --grupo=seguranca`), on every other change that is not text only, content included;
     - as checagens de conteúdo, só se mudou o conteúdo;
     - lint e formatação, só nos arquivos tocados.
-  - Rode a suíte inteira quando mudar algo em `scripts/`, num arquivo de configuração ou no `package.json`, quando não houver último verde válido para comparar, ou com `PRECI_COMPLETO=1`.
+  - Rode a suíte inteira quando mudar algo em `scripts/` ou em `.github/`, num arquivo de configuração ou no `package.json`, quando não houver último verde válido para comparar, ou com `PRECI_COMPLETO=1`.
 - Registro de decisão (L-68): em 26/11 o líder decidiu, por AskUserQuestion, trocar a base do pré-CI seletivo da última tag `v*` pelo último pré-CI verde, anotado fora do git (`scripts/apoio/preciBaseVerde.sh`). Sem o arquivo, ou com SHA que não existe ou não é ancestral do HEAD, a rodada sai completa. O pré-CI para no primeiro passo reprovado (`passo()` em `scripts/preci.sh`), e não grava verde quando a árvore estava suja.
+- Decision record (L-68): the cloud CI runs only what needs no key. This repository is public, and so is the CI log: no step prints file content, and the cloud never gets the git-crypt key, the list of forbidden terms or any private data. Do not use the "skip ci" mark in a commit message: it also skips the secret scan.
+  - Data: 28/12/2026, por AskUserQuestion.
+  - Verbatim: "Só o que roda sem a chave (Recomendado)"
+- Decision record (L-68): the security and privacy tests of the server run on every change that is not text only (T15 of the test manual), and the rest of the PHP suite only when the server changes. It replaces the rule of 21/11 ("a suíte PHP, só se mudou o servidor") where they differ. The files left out of the group are in `FORA_DA_SEGURANCA`, in `servidor/testes/rodar.php`: a new file is in the group by default, and in doubt it stays in.
+  - Data: 28/12/2026, por AskUserQuestion.
+  - Verbatim: "quero o padrao de nossa higienizacao"
 - Não deixe uma verificação custar mais que a mudança que ela confere. Quando custar, meça o tempo de cada passo e corte o desperdício, sem tirar nenhum portão de segurança ou de privacidade por causa do tempo.
 
 ### O recibo do navegador
 
 **Data:** registro de decisão (L-68) da decisão do líder de 25/11/2026, por AskUserQuestion, opção "Recibo do teste (Recomendado)". Verbatim: "O teste roda na fila normal e grava um recibo. A publicação recusa se essas partes mudaram e o recibo não confere. Custa quase nada na hora de publicar."
 
-- As partes são `public/api` (inclui as telas do servidor, `public/api/nucleo/telas.php`) e `tests/e2e-portao`. A rodada é `npm run test:e2e:portao`, inteira, sem filtro, pela fila do pesado: `scripts/apoio/recibo-navegador.sh gravar`.
-- O recibo fica fora do git, com o SHA testado, o hash das partes e o resultado verde.
+- The parts are `public/api` (including the server screens, `public/api/nucleo/telas.php`), `src/ui`, `tests/e2e-portao`, `playwright.portao.config.ts` and the dependencies (`package-lock.json`, without the project's own version).
+- Run only the touched screens, through the heavy-job queue: `scripts/apoio/recibo-navegador.sh gravar`. **Data:** 28/12/2026, por AskUserQuestion; replaces the whole round without a filter of 25/11/2026. Verbatim do líder: "Só as telas tocadas (Recomendado)".
+  - The files changed since the last `v*` tag choose the specs, by the map in `specs_do_caminho`, in Chromium only. The login and session specs go in every round.
+  - Run the whole round, in Chromium and Brave, when something shared by the screens changes (`tests/e2e-portao/apoio/`, the Playwright configuration, a dependency, the shell in `src/ui/layout` and `src/ui/estilos`), when a changed file has no entry in the map, or with `gravar --completo`.
+  - Give every new file in `src/ui` or `public/api` an entry in the map when a spec covers its screen, because a file with no entry costs the whole round. `recibo-navegador.sh plano` shows what would run, and why, without running it.
+- O recibo fica fora do git, com o SHA testado, o hash das partes, os navegadores, os testes rodados e o resultado verde.
 - Se só `tests/e2e-portao/piramide3d.spec.ts` falhar, o `gravar` o repete uma vez (PIR-H7, instável), e o recibo registra a observação. Uma segunda falha dele, ou qualquer outra falha, deixa o recibo vermelho.
 - O `publicar` recusa, antes de qualquer escrita, quando as partes mudaram desde a última tag `v*` e o recibo não confere (sem recibo, com hash de outro conteúdo ou sem resultado verde). Partes intactas seguem sem recibo. Nenhum portão foi afrouxado.

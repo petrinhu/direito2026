@@ -1,0 +1,12 @@
+# Findings of gitleaks that are not secrets: one exact fingerprint (commit:file:rule:line) each.
+# Data: 28/12/2026
+# Verbatim: "Liberar as 3 (Recomendado)" (só estas três linhas; achado novo vai ao líder)
+
+# Example unsubscribe link of a test: the signature is not valid, so the link opens nothing.
+d9f78d661a8a7132784ef863eb54ca7b96dc80ab:servidor/testes/novidades-correio.teste.php:generic-api-key:30
+
+# Made-up invite token of a test: the same 16 characters, 4 times.
+e4697bfb1a0f430bffda9a80c2e83e880a386ee9:tests/unidade/convite.script.spec.ts:generic-api-key:23
+
+# Made-up token of a test: the same 16 characters, 4 times.
+55814c2c07aa62f00c410e5539eefcaa57f6d4e5:tests/unidade/restrito.clienteApi.spec.ts:generic-api-key:6

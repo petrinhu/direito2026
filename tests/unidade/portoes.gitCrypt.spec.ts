@@ -65,15 +65,20 @@ function fixtureCifrada(atributos = ATRIBUTOS_DOCS): string {
   return raiz;
 }
 
-function rodar(raiz: string): { rc: number; saida: string } {
+/** With `--sem-chave`, plain node, as in the cloud CI: no tsx, nothing installed. */
+function rodar(raiz: string, ...args: string[]): { rc: number; saida: string } {
   try {
-    const saida = execFileSync(process.execPath, ['--import', 'tsx', SCRIPT], {
-      cwd: RAIZ_REPO,
-      env: { ...process.env, REPO_RAIZ: raiz },
-      encoding: 'utf-8',
-      timeout: 120_000,
-      stdio: ['ignore', 'pipe', 'pipe']
-    });
+    const saida = execFileSync(
+      process.execPath,
+      [...(args.length ? [] : ['--import', 'tsx']), SCRIPT, ...args],
+      {
+        cwd: RAIZ_REPO,
+        env: { ...process.env, REPO_RAIZ: raiz },
+        encoding: 'utf-8',
+        timeout: 120_000,
+        stdio: ['ignore', 'pipe', 'pipe']
+      }
+    );
     return { rc: 0, saida };
   } catch (erro) {
     const e = erro as { status?: number; stdout?: string; stderr?: string };
@@ -86,6 +91,28 @@ describe('verificar-git-crypt: caminho verde', () => {
     const { rc, saida } = rodar(fixtureCifrada());
     expect(rc, saida).toBe(0);
     expect(saida).toMatch(/encontrados=1 analisados=1 falharam=0/);
+  });
+});
+
+describe('verificar-git-crypt --sem-chave (cloud CI, locked tree)', () => {
+  it('a locked tree with every blob encrypted passes', () => {
+    const raiz = fixtureCifrada();
+    execFileSync('git-crypt', ['lock'], { cwd: raiz, stdio: 'ignore' });
+    const { rc, saida } = rodar(raiz, '--sem-chave');
+    expect(rc, saida).toBe(0);
+    expect(saida).toMatch(/encontrados=1 analisados=1 falharam=0/);
+  });
+
+  it('a blob in clear fails, with its path and without its content', () => {
+    const raiz = fixtureCifrada();
+    execFileSync('git-crypt', ['lock'], { cwd: raiz, stdio: 'ignore' });
+    writeFileSync(join(raiz, 'docs/claro.md'), '# Sem cifra\n');
+    git(raiz, ['add', 'docs/claro.md'], ['-c', 'filter.git-crypt.clean=cat']);
+    git(raiz, ['commit', '-q', '-m', 'teste: arquivo novo em docs sem filtro']);
+    const { rc, saida } = rodar(raiz, '--sem-chave');
+    expect(rc).toBe(1);
+    expect(saida).toContain('EM CLARO no HEAD: docs/claro.md');
+    expect(saida).not.toContain('Sem cifra');
   });
 });
 

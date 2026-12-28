@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Roda, na máquina local, a sequência de verificações de um CI, no molde da
 # seção T15 do manual de testes (pré-CI, com o modelo Node/TypeScript da T15.4).
-# O repositório não tem CI na nuvem: este pré-CI fica no lugar dele. Sai no
-# primeiro passo que falhar, para que o problema apareça antes do push, não depois.
+# The cloud CI (.github/workflows/ci.yml) has no key and runs no test: this pre-CI is the gate. Sai
+# no primeiro passo que falhar, para que o problema apareça antes do push, não depois.
 #
 # PRECI-SELETIVO: os passos de segurança rodam sempre (cifra, partição, travessão, geração,
 # construção com o portão de pacote publicável, varreduras do dist e do restrito). Os de
 # qualidade (lint, prettier, depcruise, vue-tsc, vitest, validação e citações do conteúdo,
 # suíte PHP) rodam só quando a mudança desde o último pré-CI verde os toca; a regra vem impressa na
 # linha do "── nome ──" de cada passo pulado. Sem último verde válido, ou com PRECI_COMPLETO=1, ou com
-# mudança em scripts/ e configs da raiz, tudo roda (completo). O portão de pacote real roda
-# sempre, mesmo quando a suíte PHP é pulada. Ver scripts/apoio/preciSeletivo.ts e
+# mudança em scripts/ e configs da raiz, tudo roda (completo). Os testes de segurança e privacidade do
+# servidor rodam em toda mudança que não seja só texto, e o portão de pacote real roda sempre. Ver scripts/apoio/preciSeletivo.ts e
 # scripts/apoio/preciBaseVerde.sh (o SHA do último verde mora fora do git).
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -58,7 +58,7 @@ else
 fi
 ARQUIVOS=$(mktemp)
 if [ -n "$BASE" ]; then
-  git -c core.quotePath=false diff --name-only "$BASE" HEAD > "$ARQUIVOS" ||
+  git -c core.quotePath=false diff --name-only --no-renames "$BASE" HEAD > "$ARQUIVOS" ||
     { echo "FALHOU: plano do preci (git diff)" >&2; exit 1; }
 fi
 PLANO=$(node --import tsx scripts/apoio/preciSeletivo.ts --base "$BASE" --arquivos "$ARQUIVOS" --completo "${PRECI_COMPLETO:-0}") ||
@@ -151,15 +151,18 @@ passo "vazamento do conteúdo restrito (dist, árvore e histórico)" node --impo
 passo "vazamento do conteúdo da Júri (dist; sem JSON, só com a cadeira publicada)" node --import tsx scripts/verificar-conteudo-restrito-juri.ts
 passo "e-mail fora da lista (sem endereço real na árvore; EM-B1)" bash scripts/verificar-emails.sh
 
-# Suíte PHP inteira só quando o servidor mudou (ou completo). Ela inclui o grupo "pacote real".
-# Quando não roda, o grupo "pacote real" (portao-pacote.teste.php: tipo e CSP por HTTP, com
-# sessão, no pacote que este build acabou de gerar) roda SEMPRE, em toda publicação: o pacote
-# muda a cada build, então o teste é portão de segurança, não seletivo (PRECI-CONFIG-PACOTE).
+# The whole PHP suite runs only when the server changed (or on a complete run). Otherwise, a change
+# that is not text only runs its security and privacy tests (T15; decision of 28/12/2026 in
+# CLAUDE.md). Both include the "pacote real" group (portao-pacote.teste.php: type and CSP over HTTP,
+# with a session, on the package this build has just made), which runs ALWAYS, on its own when only
+# text changed: the package changes on every build (PRECI-CONFIG-PACOTE).
 if [ "$PRECI_PHP_RODA" = 1 ]; then
   passo "suíte PHP da área restrita (servidor/testes)" php servidor/testes/rodar.php
 else
   pular "suíte PHP da área restrita (servidor/testes)" "$PRECI_PHP_MOTIVO"
-  if [ "$PRECI_PACOTE_REAL_RODA" = 1 ]; then
+  if [ "$PRECI_PHP_SEGURANCA_RODA" = 1 ]; then
+    passo "segurança e privacidade do servidor (inclui o portão de pacote real)" php servidor/testes/rodar.php --grupo=seguranca
+  elif [ "$PRECI_PACOTE_REAL_RODA" = 1 ]; then
     passo "portão de pacote real, sempre (tipo e CSP por HTTP, com sessão, no pacote)" php servidor/testes/rodar.php "$PRECI_PACOTE_REAL_FILTRO"
   fi
 fi

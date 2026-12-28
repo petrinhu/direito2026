@@ -170,6 +170,27 @@ describe('prova de cifra da faixa de envio (LU-F4.3, revisão de segurança)', (
     expect(r.saida).toMatch(/encontrados=201 analisados=201 falharam=0/);
   });
 
+  it.each([
+    ['empty', ''],
+    ['all-zero (new branch)', '0'.repeat(40)],
+    ['unknown', 'f'.repeat(40)]
+  ])('a base that is %s fails, even with every blob encrypted (cloud CI)', (_caso, base) => {
+    const tip = commit({ 'docs/a.md': CIFRADO }, 'cifrado');
+    expect(checar(base, tip).status).toBe(1);
+  });
+
+  it.each([
+    ['the rule leaves .gitattributes', { '.gitattributes': '# no rule\n' }],
+    ['a new .gitattributes inside docs/ turns it off', { 'docs/.gitattributes': '* !filter\n' }]
+  ])('%s: a file in clear under docs/ fails, without its content', (_caso, regra) => {
+    const base = git(['rev-parse', 'HEAD']);
+    const tip = commit({ ...regra, 'docs/novo.md': 'segredo ficticio\n' }, 'claro');
+    const r = checar(base, tip);
+    expect(r.status).toBe(1);
+    expect(r.saida).toContain('docs/novo.md');
+    expect(r.saida).not.toContain('segredo ficticio');
+  });
+
   it('zero caminho cifrado na ponta é varredura quebrada: reprova', () => {
     repo = join(tmp, 'sem-cifra');
     spawnSync('git', ['init', '-q', '-b', 'main', repo]);

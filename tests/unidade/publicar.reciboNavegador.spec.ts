@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   utimesSync,
@@ -19,7 +20,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
  * do teste (Recomendado). O teste roda na fila normal e grava um recibo. A publicação recusa se essas
  * partes mudaram e o recibo não confere. Custa quase nada na hora de publicar.").
  *
- * Partes cobertas: public/api e tests/e2e-portao (CISO-CAD-E2E). "Mudaram" = o hash do conteúdo dessas
+ * Partes cobertas: public/api, src/ui, tests/e2e-portao, a configuração do Playwright e as dependências
+ * (CISO-CAD-E2E e decisão do líder de 28/12/2026). "Mudaram" = o hash do conteúdo dessas
  * partes no HEAD é diferente do hash delas na última tag v*. Sem base (nenhuma tag), mudaram.
  * Os testes montam um repositório descartável com tag e rodam o script de verdade; não rodam o portão.
  */
@@ -64,8 +66,8 @@ function commit(mensagem: string): void {
   git('commit', '-q', '-m', mensagem);
 }
 
-function script(modo: string): { status: number | null; saida: string } {
-  const r = spawnSync('bash', [join(repo, 'scripts/apoio/recibo-navegador.sh'), modo], {
+function script(...args: string[]): { status: number | null; saida: string } {
+  const r = spawnSync('bash', [join(repo, 'scripts/apoio/recibo-navegador.sh'), ...args], {
     encoding: 'utf-8',
     env: { ...process.env, RECIBO_PASTA: pasta }
   });
@@ -293,7 +295,7 @@ describe('gravar confere o build antes da rodada (RECIBO-BUILD-VELHO)', () => {
         name: 'teste',
         version: versao,
         scripts: {
-          'test:e2e:portao': `node -e "require('fs').writeFileSync('${MARCA}', ''); ${rodada}"`
+          'test:e2e:portao': `node -e "require('fs').writeFileSync('${MARCA}', ''); ${rodada}" --`
         }
       })
     );
@@ -366,4 +368,168 @@ describe('gravar confere o build antes da rodada (RECIBO-BUILD-VELHO)', () => {
     expect(r.saida).toContain('1.18.41.38');
     expect(rodadaFoiChamada()).toBe(false);
   });
+});
+
+/**
+ * Round by touched screen (leader's decision of 28/12/2026: "Só as telas tocadas (Recomendado)"). `plano`
+ * prints what `gravar` would run, against the last v* tag, without running anything.
+ */
+describe('plano: only the touched screens (28/12/2026)', () => {
+  const SEMPRE = ['link-externo', 'login', 'sair-offline', 'sessao-unica'];
+  const LOCK = (versao: string, vue: string): string =>
+    JSON.stringify(
+      {
+        name: 'x',
+        version: versao,
+        packages: { '': { name: 'x', version: versao }, 'node_modules/vue': { version: vue } }
+      },
+      null,
+      2
+    );
+
+  function mudar(...caminhos: string[]): void {
+    for (const c of caminhos) escrever(c, '// changed');
+    commit('mudança');
+  }
+
+  function plano(...args: string[]): { inteira: boolean; specs: string[]; saida: string } {
+    const r = script('plano', ...args);
+    expect(r.status, r.saida).toBe(0);
+    const linha = r.saida.match(/^specs=(.*)$/m)?.[1] ?? '';
+    return {
+      inteira: /^rodada=inteira$/m.test(r.saida),
+      specs: linha.split(' ').filter((x) => x !== ''),
+      saida: r.saida
+    };
+  }
+
+  it('one screen: its specs, the focus sweep and the login and session specs, and no other', () => {
+    mudar('src/ui/paginas/Sobre.vue');
+    const p = plano();
+    expect(p.inteira).toBe(false);
+    expect(p.specs).toEqual(expect.arrayContaining([...SEMPRE, 'sobre-portao', 'foco-visivel']));
+    expect(p.specs).not.toContain('piramide3d');
+    expect(p.specs).not.toContain('convite');
+  });
+
+  it('two screens add up, and a changed spec runs itself', () => {
+    mudar('src/ui/piramide3d/motor.ts', 'tests/e2e-portao/radio.spec.ts');
+    const p = plano();
+    expect(p.inteira).toBe(false);
+    expect(p.specs).toEqual(expect.arrayContaining([...SEMPRE, 'piramide3d', 'radio']));
+    expect(p.specs).not.toContain('foco-visivel');
+  });
+
+  it.each([
+    ['shared test support', 'tests/e2e-portao/apoio/acoes.ts'],
+    ['Playwright config', 'playwright.portao.config.ts'],
+    ['shell of every screen', 'src/ui/layout/LayoutBase.vue'],
+    ['server file with no entry', 'public/api/nucleo/arquivo-novo.php'],
+    ['screen file with no entry', 'src/ui/paginas/TelaNova.vue']
+  ])('runs everything: %s', (_nome, caminho) => {
+    mudar(caminho, 'src/ui/paginas/Sobre.vue');
+    const p = plano();
+    expect(p.inteira, p.saida).toBe(true);
+    expect(p.saida).toContain(caminho);
+  });
+
+  it('runs everything with --completo, and without a v* tag', () => {
+    mudar('src/ui/paginas/Sobre.vue');
+    expect(plano('--completo').inteira).toBe(true);
+    git('tag', '-d', 'v1.0.0');
+    expect(plano().inteira).toBe(true);
+  });
+
+  it('a dependency change runs everything; the version number of a release does not count', () => {
+    escrever('package-lock.json', LOCK('1.0.0', '3.0.0'));
+    commit('lock');
+    git('tag', '-a', 'v1.0.1', '-m', 'v1.0.1');
+    escrever('package-lock.json', LOCK('1.0.2', '3.0.0'));
+    commit('release');
+    expect(script('conferir').status).toBe(0);
+    escrever('package-lock.json', LOCK('1.0.2', '3.0.1'));
+    commit('dependência');
+    expect(script('conferir').status).toBe(1);
+    expect(plano().inteira).toBe(true);
+  });
+
+  it('a change in src/ui requires a receipt', () => {
+    mudar('src/ui/paginas/Sobre.vue');
+    expect(script('conferir').status).toBe(1);
+  });
+
+  it('gravar runs the touched specs in Chromium only, and the receipt says which', () => {
+    const rodada = `node -e "require('fs').writeFileSync('args.txt', process.argv.slice(1).join(' ')); console.log('  1 passed (0.1s)')" --`;
+    escrever(
+      'package.json',
+      JSON.stringify({ name: 't', version: '1.0.0', scripts: { 'test:e2e:portao': rodada } })
+    );
+    mudar('src/ui/paginas/Sobre.vue');
+    escrever('dist-pacote/app/versao.json', JSON.stringify({ versao: '1.0.0' }));
+    const recibo = (): string => readFileSync(join(pasta, 'navegador.recibo'), 'utf-8');
+    const args = (): string => readFileSync(join(repo, 'args.txt'), 'utf-8');
+
+    expect(script('gravar').status).toBe(0);
+    expect(args()).toContain('--project=chromium');
+    expect(args()).toContain('tests/e2e-portao/sobre-portao.spec.ts');
+    expect(args()).not.toContain('convite.spec.ts');
+    expect(recibo()).toMatch(/^navegadores=chromium$/m);
+    expect(recibo()).toMatch(/^specs=.*sobre-portao/m);
+    expect(script('conferir').status).toBe(0);
+
+    expect(script('gravar', '--completo').status).toBe(0);
+    expect(args()).toBe('');
+    expect(recibo()).toMatch(/^navegadores=chromium,brave$/m);
+    expect(recibo()).toMatch(/^specs=todos$/m);
+  });
+
+  it('map and disk agree: every src/ui and public/api file is decided, and every spec has a way in', () => {
+    const r = spawnSync('bash', [SCRIPT_FONTE, 'mapa'], { encoding: 'utf-8' });
+    expect(r.status, r.stderr).toBe(0);
+    const noDisco = readdirSync(join(RAIZ, 'tests/e2e-portao'))
+      .filter((f) => f.endsWith('.spec.ts'))
+      .map((f) => f.replace('.spec.ts', ''));
+    const linhas = r.stdout.trim().split('\n');
+    const citados = new Set(linhas.flatMap((l) => (l.split('\t')[1] ?? '').split(' ')));
+    citados.delete('tudo');
+    citados.delete('');
+    expect(linhas.length).toBeGreaterThan(100);
+    expect([...citados].sort()).toEqual(noDisco.sort());
+  });
+
+  it(
+    'a page change leaves the shell targets out of the focus spec, by Playwright itself',
+    { timeout: 60_000 },
+    () => {
+      const filtro =
+        readFileSync(SCRIPT_FONTE, 'utf-8').match(/^FOCO_DA_CASCA='(.*)'$/m)?.[1] ?? '';
+      const listar = (...args: string[]): string[] => {
+        const r = spawnSync(
+          'npx',
+          [
+            'playwright',
+            'test',
+            '--config=playwright.portao.config.ts',
+            '--project=chromium',
+            '--list',
+            'tests/e2e-portao/foco-visivel.spec.ts',
+            ...args
+          ],
+          { cwd: RAIZ, encoding: 'utf-8' }
+        );
+        const titulos = [...r.stdout.matchAll(/ › ([AB]: [^(\n]*)/g)].map((m) => m[1]!);
+        return [...new Set(titulos)].sort();
+      };
+      const todos = listar();
+      const daPagina = listar('--grep-invert', filtro);
+      expect(daPagina.map((t) => t.replace(/ mostra o contorno.*/, '').trim())).toEqual([
+        'A: primeira linha da lista de cadeiras',
+        'A: região rolável da tabela de conteúdo',
+        'A: região rolável da tabela do painel',
+        'B: varredura de todo elemento que recebe foco por Tab'
+      ]);
+      // One alternative of the filter per target left out: a renamed target would come back here.
+      expect(todos.length - daPagina.length).toBe(filtro.split('|').length);
+    }
+  );
 });

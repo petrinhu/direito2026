@@ -135,7 +135,11 @@ Crie a release, isto é, a versão nova com número próprio, só dentro do `pub
 
 **Data:** registro de decisão (L-68) da decisão do líder de 25/11/2026, por AskUserQuestion, opção "Recibo do teste (Recomendado)". Verbatim: "O teste roda na fila normal e grava um recibo. A publicação recusa se essas partes mudaram e o recibo não confere. Custa quase nada na hora de publicar."
 
-- As partes são `public/api` (inclui as telas do servidor, `public/api/nucleo/telas.php`) e `tests/e2e-portao`. A rodada é `npm run test:e2e:portao`, inteira, sem filtro, pela fila do pesado: `scripts/apoio/recibo-navegador.sh gravar`.
-- O recibo fica fora do git, com o SHA testado, o hash das partes e o resultado verde.
+- The parts are `public/api` (including the server screens, `public/api/nucleo/telas.php`), `src/ui`, `tests/e2e-portao`, `playwright.portao.config.ts` and the dependencies (`package-lock.json`, without the project's own version).
+- Run only the touched screens, through the heavy-job queue: `scripts/apoio/recibo-navegador.sh gravar`. **Data:** 28/12/2026, por AskUserQuestion; replaces the whole round without a filter of 25/11/2026. Verbatim do líder: "Só as telas tocadas (Recomendado)".
+  - The files changed since the last `v*` tag choose the specs, by the map in `specs_do_caminho`, in Chromium only. The login and session specs go in every round.
+  - Run the whole round, in Chromium and Brave, when something shared by the screens changes (`tests/e2e-portao/apoio/`, the Playwright configuration, a dependency, the shell in `src/ui/layout` and `src/ui/estilos`), when a changed file has no entry in the map, or with `gravar --completo`.
+  - Give every new file in `src/ui` or `public/api` an entry in the map when a spec covers its screen, because a file with no entry costs the whole round. `recibo-navegador.sh plano` shows what would run, and why, without running it.
+- O recibo fica fora do git, com o SHA testado, o hash das partes, os navegadores, os testes rodados e o resultado verde.
 - Se só `tests/e2e-portao/piramide3d.spec.ts` falhar, o `gravar` o repete uma vez (PIR-H7, instável), e o recibo registra a observação. Uma segunda falha dele, ou qualquer outra falha, deixa o recibo vermelho.
 - O `publicar` recusa, antes de qualquer escrita, quando as partes mudaram desde a última tag `v*` e o recibo não confere (sem recibo, com hash de outro conteúdo ou sem resultado verde). Partes intactas seguem sem recibo. Nenhum portão foi afrouxado.

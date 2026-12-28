@@ -3,14 +3,23 @@
 # do teste (Recomendado). O teste roda na fila normal e grava um recibo. A publicação recusa se essas
 # partes mudaram e o recibo não confere. Custa quase nada na hora de publicar.").
 #
-# Partes cobertas (cadência CISO-CAD-E2E): public/api (inclui as telas do servidor, public/api/nucleo/telas.php)
-# e tests/e2e-portao. A rodada é `npm run test:e2e:portao` (chromium e brave), inteira, sem filtro.
+# Partes cobertas (cadência CISO-CAD-E2E): public/api (inclui as telas do servidor, public/api/nucleo/telas.php),
+# tests/e2e-portao e, desde 28/12/2026, src/ui, a configuração do Playwright e as dependências.
+#
+# Round by touched screen (leader's decision of 28/12/2026, "Só as telas tocadas (Recomendado)", which replaces
+# "whole, no filter" of 25/11/2026). The files changed since the last v* tag choose the specs, by the map in
+# specs_do_caminho, and they run in Chromium only. The login and session specs (SEMPRE) go in every round. The
+# whole round, in Chromium and Brave, runs when something shared by the screens changes, when a changed file has
+# no entry in the map, when there is no v* tag, or with --completo.
 #
 # Uso:
 #   recibo-navegador.sh caminho     imprime o caminho do recibo (fora do git)
 #   recibo-navegador.sh hash        imprime o hash do conteúdo das partes no HEAD
-#   recibo-navegador.sh gravar      confere antes que o build em dist-pacote/app é da versão do package.json
-#                                   (senão recusa, sem rodar a suíte); roda a rodada inteira e, com rc=0 e
+#   recibo-navegador.sh plano [--completo]   prints what gravar would run, and why; runs nothing
+#   recibo-navegador.sh mapa        prints each file of public/api and src/ui with its specs ("tudo" = whole round)
+#   recibo-navegador.sh gravar [--completo]
+#                                   confere antes que o build em dist-pacote/app é da versão do package.json
+#                                   (senão recusa, sem rodar a suíte); roda a rodada do plano e, com rc=0 e
 #                                   partes limpas, grava o recibo
 #   recibo-navegador.sh conferir    rc=0 se as partes estão intactas desde a última tag v* ou se o recibo
 #                                   confere (hash atual e resultado verde); senão rc=1 e a frase com o comando
@@ -29,8 +38,95 @@
 set -uo pipefail
 
 RAIZ="${RECIBO_RAIZ:-$(cd "$(dirname "$0")/../.." && pwd -P)}"
-PARTES=(public/api tests/e2e-portao)
+PARTES=(public/api src/ui tests/e2e-portao playwright.portao.config.ts)
 COMANDO_GRAVAR="bash scripts/apoio/recibo-navegador.sh gravar"
+
+# Specs that go in every round: login and session. Short ones, about 35 s in all.
+SEMPRE="login sessao-unica link-externo limpeza-visitante pagina-vencida sair-conferencia-volta sair-offline sw"
+
+# foco-visivel part A measures the shell (menu, top bar, footer) one element at a time. A change in one page does
+# not touch the shell, and part B sweeps every focusable element anyway, so the token foco-da-pagina leaves these out.
+FOCO_DA_CASCA='A: (link de oferecimento do rodapé|item do menu lateral|botão de pular para o conteúdo|alternador de tema da barra do topo|botão do modo de leitura da barra do topo|campo de busca da barra do topo|botão da gaveta da barra do topo)'
+
+# Specs of one changed file. "tudo" = whole round. A file with no entry is "tudo": the doubt never cuts a test.
+# An empty answer is a decision too: no spec opens that screen, so only SEMPRE (and the focus sweep) covers it.
+specs_do_caminho() {
+  local painel="admin-presenca convite gerenciar-linhas leitura-ampliada novidades-envio uso-simultaneo"
+  local novidades="aviso-novidades novidades-envio novidades-fluxo pergunta-novidades-layout quadro-hoje-nao-cobre-confirmar"
+  local foco="" specs
+  case "$1" in
+    src/ui/componentes/AlternadorTema.vue | src/ui/componentes/BotaoHome.vue | \
+      src/ui/componentes/BotaoModoAdaptado.vue | src/ui/componentes/CampoBusca.vue | \
+      src/ui/componentes/MenuCurriculo.vue | src/ui/componentes/MenuSessao.vue | \
+      src/ui/componentes/MenuUnidadeComAbas.vue | src/ui/componentes/SeloHome.vue | \
+      src/ui/componentes/TocadorRadio.vue | src/ui/componentes/TrilhaNavegacao.vue)
+      foco='foco-visivel' ;;
+    src/ui/*.vue | src/ui/*.css | public/api/nucleo/telas.php) foco='foco-da-pagina' ;;
+  esac
+  case "$1" in
+    tests/e2e-portao/apoio/*) specs=tudo ;;
+    tests/e2e-portao/*.spec.ts) specs="$(basename "$1" .spec.ts)" ;;
+
+    public/api/nucleo/telas.php) specs="entrada convite novidades-fluxo sobre-portao uso-simultaneo" ;;
+    public/api/convite.php | public/api/esqueci.php | public/api/nucleo/esqueci.php) specs=convite ;;
+    public/api/nucleo/correio.php) specs="convite novidades-envio" ;;
+    public/api/avisos.php | public/api/novidades-parar.php | public/api/nucleo/novidades.php) specs="$novidades" ;;
+    public/api/usuarios.php) specs="$painel" ;;
+    public/api/nucleo/presenca*.php) specs="admin-presenca uso-simultaneo" ;;
+    public/api/conteudo.php) specs=conteudo ;;
+    public/api/juri/*) specs="conteudo juri-cls-imagem" ;;
+    public/api/troca.php | public/api/trocar-senha.php) specs="convite leitura-ampliada" ;;
+    public/api/privacidade.php | public/api/nucleo/privacidade*.php) specs="convite novidades-envio" ;;
+
+    src/ui/usuarios/* | src/ui/paginas/Usuarios.vue) specs="$painel" ;;
+    src/ui/paginas/Conta.vue | src/ui/area-restrita/FormularioTrocaSenha.vue) specs="leitura-ampliada novidades-fluxo" ;;
+    src/ui/area-restrita/textosAvisoNovidades.ts | src/ui/componentes/PerguntaAvisoNovidades.vue) specs="$novidades" ;;
+    src/ui/area-restrita/* | src/ui/paginas/AreaRestrita.vue) specs=conteudo ;;
+    src/ui/area-juri/* | src/ui/paginas/AreaJuri.vue) specs="conteudo juri-cls-imagem" ;;
+    src/ui/piramide3d/*) specs=piramide3d ;;
+    src/ui/kelsenJump/* | src/ui/paginas/KelsenJump.vue) specs="" ;;
+    src/ui/paginas/Sobre.vue) specs=sobre-portao ;;
+    src/ui/paginas/Busca.vue | src/ui/paginas/Cadeira.vue | src/ui/paginas/Calendario.vue | \
+      src/ui/paginas/Changelog.vue | src/ui/paginas/NaoEncontrado.vue | src/ui/paginas/Novidades.vue | \
+      src/ui/paginas/Periodo.vue) specs="" ;;
+    src/ui/paginas/Home.vue) specs="menu quadro-hoje-nao-cobre-confirmar" ;;
+    src/ui/paginas/Unidade.vue) specs="aviso-versao piramide3d" ;;
+    src/ui/layout/AvisoVersaoPosicao.vue | src/ui/componentes/AvisoVersaoNova.vue) specs=aviso-versao ;;
+    src/ui/componentes/AvisoArmazenamento.vue) specs=leitura-ampliada ;;
+    src/ui/componentes/TocadorRadio.vue) specs=radio ;;
+    src/ui/componentes/Menu*.vue | src/ui/componentes/menuEstado.ts | src/ui/componentes/rotuloDoMenu.ts) specs="menu leitura-ampliada" ;;
+    src/ui/componentes/*QuadroProva.vue | src/ui/componentes/alvoQuadroProva.ts) specs=quadro-hoje-nao-cobre-confirmar ;;
+    src/ui/componentes/CartaoPergunta.vue | src/ui/componentes/MotorQuiz.vue | src/ui/componentes/PlacarQuiz.vue | \
+      src/ui/componentes/ResultadoQuiz.vue) specs=aviso-versao ;;
+    src/ui/componentes/BlocoTeorico.vue | src/ui/componentes/VisorResumo.vue) specs=piramide3d ;;
+    src/ui/componentes/rolagemLateral.ts) specs="gerenciar-linhas foco-da-pagina" ;;
+    src/ui/componentes/AbasUnidade.vue | src/ui/componentes/AberturaHome.vue | \
+      src/ui/componentes/AlternadorTema.vue | src/ui/componentes/ApendiceDispositivos.vue | \
+      src/ui/componentes/AvisoLegal.vue | src/ui/componentes/BalaoDispositivo.vue | \
+      src/ui/componentes/BotaoHome.vue | src/ui/componentes/BotaoModoAdaptado.vue | \
+      src/ui/componentes/CalendarioCompleto.vue | src/ui/componentes/CampoBusca.vue | \
+      src/ui/componentes/CartaoMnemonico.vue | src/ui/componentes/CartaoUnidade.vue | \
+      src/ui/componentes/CartoesCincoPerguntas.vue | src/ui/componentes/ChecklistArt319.vue | \
+      src/ui/componentes/DicasFormaProfessora.vue | src/ui/componentes/EstadoEmBreve.vue | \
+      src/ui/componentes/FachadaTemplo.vue | src/ui/componentes/FaixaGrega.vue | \
+      src/ui/componentes/FichaPensadorCartao.vue | src/ui/componentes/FichamentoVisor.vue | \
+      src/ui/componentes/GradeCalendario.vue | src/ui/componentes/GradeRevisao.vue | \
+      src/ui/componentes/IconeCalendario.vue | src/ui/componentes/IndicadorProgresso.vue | \
+      src/ui/componentes/LegendaCalendario.vue | src/ui/componentes/ListaDatasDoMes.vue | \
+      src/ui/componentes/MapaMarkmap.vue | src/ui/componentes/MapaMental.vue | \
+      src/ui/componentes/MapaMentalVisor.vue | src/ui/componentes/MnemonicosVisor.vue | \
+      src/ui/componentes/ModalCalendario.vue | src/ui/componentes/NoMapaMental.vue | \
+      src/ui/componentes/PainelDoDia.vue | src/ui/componentes/PainelResultadosBusca.vue | \
+      src/ui/componentes/PecaComentadaVisor.vue | src/ui/componentes/PlacaCadeira.vue | \
+      src/ui/componentes/QuadroResumo.vue | src/ui/componentes/SeloHome.vue | \
+      src/ui/componentes/TextoIntegralVisor.vue | src/ui/componentes/TrilhaNavegacao.vue)
+      specs="" ;;
+
+    *) specs=tudo ;;
+  esac
+  [ "$specs" = tudo ] || specs="$specs $foco"
+  echo "$specs" | xargs
+}
 
 pasta() {
   if [ -n "${RECIBO_PASTA:-}" ]; then
@@ -44,9 +140,14 @@ caminho() {
   printf '%s/navegador.recibo\n' "$(pasta)"
 }
 
+# Dependencies in a commit: the lock without the project's own version, which every release bumps.
+dependencias_no_commit() {
+  git -C "$RAIZ" show "$1:package-lock.json" 2> /dev/null | sed -E '1,/"node_modules\//{/^ +"version":/d}' || true
+}
+
 # Hash do conteúdo das partes num commit: ids de árvore e de blob, que não dependem do disco.
 hash_no_commit() {
-  git -C "$RAIZ" ls-tree -r "$1" -- "${PARTES[@]}" | sha256sum | cut -d' ' -f1
+  { git -C "$RAIZ" ls-tree -r "$1" -- "${PARTES[@]}"; dependencias_no_commit "$1"; } | sha256sum | cut -d' ' -f1
 }
 
 ultima_tag() {
@@ -63,6 +164,43 @@ hash_da_ultima_tag() {
 # Arquivos com falha, pelo resumo do list reporter ("  N) [navegador] › tests/e2e-portao/arquivo:linha › nome").
 arquivos_com_falha() {
   sed -n -E 's/^ +[0-9]+\) \[[^]]+\] › (tests\/e2e-portao\/[^:]+):.*/\1/p' -- "$1" | sort -u
+}
+
+# What gravar runs: "rodada=inteira" or "rodada=telas" plus "specs=...", and "motivo=..." for each.
+planejar() {
+  local tag commit caminho specs todos="" arquivos
+  inteira() { printf 'rodada=inteira\nmotivo=%s\n' "$1"; }
+  [ "${1:-}" != --completo ] || { inteira "--completo"; return 0; }
+  tag="$(ultima_tag)"
+  [ -n "$tag" ] || { inteira "sem tag v* para comparar"; return 0; }
+  commit="$(git -C "$RAIZ" rev-list -n 1 "$tag")" || return 1
+  if [ "$(dependencias_no_commit "$commit")" != "$(dependencias_no_commit HEAD)" ]; then
+    inteira "dependência mudou (package-lock.json)"
+    return 0
+  fi
+  arquivos="$(git -C "$RAIZ" -c core.quotePath=false diff --name-only --no-renames "$commit" HEAD -- "${PARTES[@]}")" || return 1
+  while IFS= read -r caminho; do
+    [ -n "$caminho" ] || continue
+    specs="$(specs_do_caminho "$caminho")"
+    [ "$specs" != tudo ] || { inteira "comum às telas, ou sem entrada no mapa: $caminho"; return 0; }
+    # A spec that was deleted has nothing to run.
+    case "$caminho" in tests/e2e-portao/*) [ -f "$RAIZ/$caminho" ] || specs="" ;; esac
+    todos="$todos $specs"
+  done <<< "$arquivos"
+  todos="$(xargs -n1 <<< "$SEMPRE $todos" | sort -u)"
+  # The whole focus spec already includes the page part.
+  ! grep -qx foco-visivel <<< "$todos" || todos="$(grep -vx foco-da-pagina <<< "$todos")"
+  printf 'rodada=telas\nmotivo=mudanças desde %s\nspecs=%s\n' "$tag" \
+    "$(sed 's/^foco-da-pagina$/foco-visivel/' <<< "$todos" | xargs)"
+  ! grep -qx foco-da-pagina <<< "$todos" || echo "foco=pagina"
+}
+
+mapa() {
+  local caminho
+  printf '(sempre)\t%s\n' "$SEMPRE"
+  git -C "$RAIZ" -c core.quotePath=false ls-files -- public/api src/ui | while IFS= read -r caminho; do
+    printf '%s\t%s\n' "$caminho" "$(specs_do_caminho "$caminho" | sed 's/foco-da-pagina/foco-visivel/')"
+  done
 }
 
 # Valor de um campo ("chave=valor") de uma decisão de várias linhas: só a primeira linha com a chave.
@@ -167,7 +305,8 @@ rc_efetivo() {
 }
 
 gravar() {
-  local sha hash rc dir tmp arquivo log decisao resultado observacao=""
+  local sha hash rc dir tmp arquivo log decisao resultado observacao="" plano specs navegadores="chromium,brave" spec
+  local -a filtro=() projeto=()
   conferir_build || return 1
   sha="$(git -C "$RAIZ" rev-parse HEAD)" || return 1
   if [ -n "$(git -C "$RAIZ" status --porcelain -- "${PARTES[@]}")" ]; then
@@ -175,14 +314,26 @@ gravar() {
     return 1
   fi
   hash="$(hash_no_commit HEAD)"
+  plano="$(planejar "${1:-}")" || return 1
+  echo "recibo: $(tr '\n' ' ' <<< "$plano")"
+  specs=todos
+  if [ "$(extrair rodada "$plano")" = telas ]; then
+    specs="$(extrair specs "$plano")"
+    navegadores=chromium
+    projeto=(-- --project=chromium)
+    filtro=("${projeto[@]}")
+    for spec in $specs; do filtro+=("tests/e2e-portao/$spec.spec.ts"); done
+    [ -z "$(extrair foco "$plano")" ] || filtro+=(--grep-invert "$FOCO_DA_CASCA")
+  fi
   log="$(mktemp)" || return 1
-  (cd "$RAIZ" && npm run test:e2e:portao) 2>&1 | tee "$log"
+  (cd "$RAIZ" && npm run test:e2e:portao "${filtro[@]}") 2>&1 | tee "$log"
   rc=${PIPESTATUS[0]}
   rc="$(rc_efetivo "$log" "$rc")"
   decisao="$(decidir "$log" "$rc")"
   if [ "$decisao" = "resultado=repetir" ]; then
     echo "recibo: só o piramide3d falhou; repetindo esse spec uma vez (PIR-H7, instável)" >&2
-    (cd "$RAIZ" && npm run test:e2e:portao -- tests/e2e-portao/piramide3d.spec.ts) 2>&1 | tee "$log.repeticao"
+    [ "${#projeto[@]}" -gt 0 ] || projeto=(--)
+    (cd "$RAIZ" && npm run test:e2e:portao "${projeto[@]}" tests/e2e-portao/piramide3d.spec.ts) 2>&1 | tee "$log.repeticao"
     rc=${PIPESTATUS[0]}
     rc="$(rc_efetivo "$log.repeticao" "$rc")"
     decisao="$(decidir_repeticao "$rc")"
@@ -198,8 +349,8 @@ gravar() {
   dir="$(dirname -- "$arquivo")"
   (umask 077 && mkdir -p -- "$dir") || return 1
   tmp="$(mktemp -- "$dir/.recibo.XXXXXX")" || return 1
-  if printf 'sha=%s\npartes=%s\nresultado=verde\nnavegadores=chromium,brave\ndata=%s\n%s' \
-    "$sha" "$hash" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  if printf 'sha=%s\npartes=%s\nresultado=verde\nnavegadores=%s\nspecs=%s\ndata=%s\n%s' \
+    "$sha" "$hash" "$navegadores" "$specs" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     "${observacao:+observacao=$observacao
 }" > "$tmp" &&
     chmod 600 -- "$tmp" && mv -f -- "$tmp" "$arquivo"; then
@@ -233,7 +384,7 @@ conferir() {
   else
     motivo="não há recibo"
   fi
-  echo "recibo: as partes do navegador (public/api e tests/e2e-portao) mudaram desde ${tag:-a origem}, e $motivo." >&2
+  echo "recibo: as partes do navegador (public/api, src/ui, tests/e2e-portao, Playwright ou dependências) mudaram desde ${tag:-a origem}, e $motivo." >&2
   echo "recibo: rode a rodada pela fila do pesado: ~/.claude/bin/pesado -- $COMANDO_GRAVAR" >&2
   return 1
 }
@@ -241,13 +392,15 @@ conferir() {
 case "${1:-}" in
   caminho) caminho ;;
   hash) hash_no_commit HEAD ;;
-  gravar) gravar ;;
+  plano) planejar "${2:-}" ;;
+  mapa) mapa ;;
+  gravar) gravar "${2:-}" ;;
   extrair) extrair "${2:-}" "${3:-}" ;;
   decidir) decidir "${2:-}" "${3:-1}" ;;
   decidir-repeticao) decidir_repeticao "${2:-1}" ;;
   conferir) conferir ;;
   *)
-    echo "uso: recibo-navegador.sh caminho | hash | gravar | conferir" >&2
+    echo "uso: recibo-navegador.sh caminho | hash | plano [--completo] | mapa | gravar [--completo] | conferir" >&2
     exit 2
     ;;
 esac

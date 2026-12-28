@@ -128,7 +128,7 @@ Crie a release, isto é, a versão nova com número próprio, só dentro do `pub
     - the security and privacy tests of the server (`php servidor/testes/rodar.php --grupo=seguranca`), on every other change that is not text only, content included;
     - as checagens de conteúdo, só se mudou o conteúdo;
     - lint e formatação, só nos arquivos tocados.
-  - Rode a suíte inteira quando mudar algo em `scripts/`, num arquivo de configuração ou no `package.json`, quando não houver último verde válido para comparar, ou com `PRECI_COMPLETO=1`.
+  - Rode a suíte inteira quando mudar algo em `scripts/` ou em `.github/`, num arquivo de configuração ou no `package.json`, quando não houver último verde válido para comparar, ou com `PRECI_COMPLETO=1`.
 - Registro de decisão (L-68): em 26/11 o líder decidiu, por AskUserQuestion, trocar a base do pré-CI seletivo da última tag `v*` pelo último pré-CI verde, anotado fora do git (`scripts/apoio/preciBaseVerde.sh`). Sem o arquivo, ou com SHA que não existe ou não é ancestral do HEAD, a rodada sai completa. O pré-CI para no primeiro passo reprovado (`passo()` em `scripts/preci.sh`), e não grava verde quando a árvore estava suja.
 - Decision record (L-68): the cloud CI runs only what needs no key. This repository is public, and so is the CI log: no step prints file content, and the cloud never gets the git-crypt key, the list of forbidden terms or any private data. Do not use the "skip ci" mark in a commit message: it also skips the secret scan.
   - Data: 28/12/2026, por AskUserQuestion.

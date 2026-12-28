@@ -368,6 +368,12 @@ describe('configs da raiz (PRECI-CONFIG-PACOTE)', () => {
     }
   });
 
+  it('a change in the cloud CI (.github/) runs everything (T15)', () => {
+    for (const n of ['.github/workflows/ci.yml', '.github/ci_modo.py']) {
+      expect(planejar([n], base).completo, n).toBe(true);
+    }
+  });
+
   it('documento da raiz (README, TODO, CLAUDE) não liga o completo', () => {
     for (const n of ['README.md', 'TODO.md', 'CLAUDE.md']) {
       expect(planejar([n], base).completo, n).toBe(false);

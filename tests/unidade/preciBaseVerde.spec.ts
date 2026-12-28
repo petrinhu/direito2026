@@ -127,7 +127,11 @@ beforeEach(() => {
 case "$*" in
   *preciSeletivo*)
     prev=""; base=""
-    for a in "$@"; do [ "$prev" = "--base" ] && base="$a"; prev="$a"; done
+    for a in "$@"; do
+      [ "$prev" = "--base" ] && base="$a"
+      [ "$prev" = "--arquivos" ] && cp "$a" "$LOG_BASE.arquivos"
+      prev="$a"
+    done
     printf '%s\\n' "$base" > "$LOG_BASE"
     cat <<'PLANO'
 PRECI_COMPLETO=0
@@ -242,6 +246,16 @@ describe('preci.sh com base do último verde', () => {
     const r = preci();
     expect(r.status).toBe(0);
     expect(base()).toBe(anterior);
+  });
+
+  it('server code renamed to a text file still reaches the planner by its old path', () => {
+    mkdirSync(join(repo, 'servidor'));
+    const anterior = commit('servidor/x.php', '<?php\n// one\n// two\n// three\n', 'servidor');
+    git(['mv', 'servidor/x.php', 'x.md']);
+    git(['commit', '-q', '-m', 'renomeia']);
+    expect(preci({ PRECI_BASE_VERDE: anterior }).status).toBe(0);
+    const arquivos = readFileSync(`${logBase}.arquivos`, 'utf-8').trim().split('\n');
+    expect(arquivos.sort()).toEqual(['servidor/x.php', 'x.md']);
   });
 
   it('SHA que não é ancestral do HEAD dá rodada completa (base vazia)', () => {

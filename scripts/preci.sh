@@ -58,7 +58,7 @@ else
 fi
 ARQUIVOS=$(mktemp)
 if [ -n "$BASE" ]; then
-  git -c core.quotePath=false diff --name-only "$BASE" HEAD > "$ARQUIVOS" ||
+  git -c core.quotePath=false diff --name-only --no-renames "$BASE" HEAD > "$ARQUIVOS" ||
     { echo "FALHOU: plano do preci (git diff)" >&2; exit 1; }
 fi
 PLANO=$(node --import tsx scripts/apoio/preciSeletivo.ts --base "$BASE" --arquivos "$ARQUIVOS" --completo "${PRECI_COMPLETO:-0}") ||

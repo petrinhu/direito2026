@@ -5,7 +5,7 @@
  * build com o portão de pacote publicável, varreduras do dist) não passam por aqui: rodam sempre.
  *
  * Regra de falha: qualquer dúvida vira completo. Sem último verde válido, com PRECI_COMPLETO=1, ou com
- * mudança em arquivo que afeta o preci inteiro (scripts/, configs da raiz, package*.json,
+ * mudança em arquivo que afeta o preci inteiro (scripts/, .github/, configs da raiz, package*.json,
  * tests/apoio), nenhum passo é pulado.
  *
  * Os testes de segurança e privacidade do servidor (phpSeguranca) rodam em toda mudança que não seja
@@ -115,6 +115,7 @@ const ehConfigRaiz = (p: string): boolean =>
 
 const ehGatilhoCompleto = (p: string): boolean =>
   p.startsWith('scripts/') ||
+  p.startsWith('.github/') ||
   p === 'package.json' ||
   p === 'package-lock.json' ||
   /^(vite|vitest|playwright)(\.[\w-]+)?\.config\.[cm]?[jt]s$/.test(p) ||
